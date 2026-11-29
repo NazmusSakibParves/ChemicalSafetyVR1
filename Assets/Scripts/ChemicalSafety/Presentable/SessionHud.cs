@@ -28,7 +28,22 @@ namespace ChemicalSafety.Presentable
         private const float LayoutBarY = 0.46f;
         // LowerBarSlightly: 0.39 look-check (revert target 0.42 via false; first lower pass was 0.38).
         private static readonly Vector3 DefaultBarOffset = new Vector3(0f, LowerBarSlightly ? 0.39f : 0.42f, 0.9f);
-        private static Vector3 _barOffset = DefaultBarOffset; // survives a re-created bar (jump), reset by ResetBarPosition
+        // Client 2026-11-30: the bar is a vertical glass bar on the LEFT at eye level (expanded by default, collapses to a slim icon rail).
+        // false = exactly the old horizontal top bar. LayoutBarY / BarH / BarScale / DefaultBarOffset.z above stay as they are either way,
+        // so BarBottomRatio / SafeBarRatio (card, MCQ and popup clearance) do not change and nothing in a scenario moves.
+        private static readonly bool VerticalBar = true; // (static readonly, not const: no "unreachable code" warning for the old branch)
+        private const float VBarW = 264f; // expanded width (px at BarScale)
+        private const float VRailW = 96f; // collapsed icon rail width
+        private const float VPad = 20f, VGap = 8f, VBottom = 18f;
+        private const float VHeader = 64f; // height of the header (scenario chip + edge tab)
+        private const float VRowH = 60f, VRailRow = 56f, VTabSize = 52f;
+        private const float VScale = 0.00098f; // metres per px of the vertical bar (BarScale stays for the card clearance maths)
+        private const float VCollapseSeconds = 0.25f;
+        // left edge of the bar, head-relative: right, up (eye level), forward
+        private static readonly Vector3 VDefaultOffset = new Vector3(-0.74f, 0f, 0.9f);
+        private static bool _expanded = true; // survives a re-created bar (scenario jump) like _barOffset
+
+        private static Vector3 _barOffset = VerticalBar ? VDefaultOffset : DefaultBarOffset; // survives a re-created bar (jump), reset by ResetBarPosition
         private static readonly Vector3 ToastOffset = new Vector3(0f, 0.02f, 1.5f);
 
         public static SessionHud Instance { get; private set; }
@@ -87,6 +102,32 @@ namespace ChemicalSafety.Presentable
         private bool _busy;
         private bool _lastPaused;
 
+        // vertical bar state (all allocated once in BuildVertical, nothing is created while animating)
+        private sealed class VItem
+        {
+            public RectTransform rt;
+            public float expW, expH, expX, railW, railH, railX; // size and centre x (from the bar's left edge), expanded and in the rail
+            public bool isBack;
+            public bool isHeader;
+            public RectTransform icon; // slides to the centre in the rail
+            public float iconX;
+            public CanvasGroup labelGroup; // label fades out in the rail
+            public Image fill; // the white hover tile
+            public Image iconImg;
+            public TextMeshProUGUI label;
+        }
+
+        private VItem[] _items;
+        private RectTransform _vCanvas;
+        private RectTransform _timeRt;
+        private RectTransform _tabRt, _chevRt;
+        private TextMeshProUGUI _scenarioNum; // collapsed: just the number
+        private CanvasGroup _scLabelGroup, _scNumGroup;
+        private float _collapse; // 0 = expanded, 1 = icon rail
+        private bool _vShowBack = true;
+        private bool _vertical;
+        private System.Collections.Generic.Dictionary<Material, Material> _onTop; // shared always-on-top materials (destroyed in OnDestroy)
+
         public static SessionHud Create(Transform cam)
         {
             if (Instance != null)
@@ -106,10 +147,22 @@ namespace ChemicalSafety.Presentable
                 Instance = null;
                 SessionClock.SetPaused(false); // never leave the simulation frozen behind (scene reload, jump, back to home)
             }
+
+            if (_onTop != null)
+            {
+                foreach (var m in _onTop.Values)
+                    if (m != null)
+                        Destroy(m);
+                _onTop.Clear();
+            }
         }
 
         /// <summary>Puts the bar back to the default top-centre place.</summary>
-        public static void ResetBarPosition() => _barOffset = DefaultBarOffset;
+        public static void ResetBarPosition()
+        {
+            _barOffset = VerticalBar ? VDefaultOffset : DefaultBarOffset;
+            _expanded = true;
+        }
 
         /// <summary>Height of the bar's lower edge above the eye line per metre of distance (a box at distance d must keep its top below d * this).</summary>
         public static float BarBottomRatio => (LayoutBarY - BarH * BarScale * 0.5f) / DefaultBarOffset.z;
@@ -130,8 +183,12 @@ namespace ChemicalSafety.Presentable
         /// <summary>True while a scenario jump is running: Back / Next ignore presses (no double jump).</summary>
         public void SetBusy(bool busy) => _busy = busy;
 
+        private static Sprite _playCache;
+
         internal static Sprite PlaySprite()
         {
+            if (_playCache != null)
+                return _playCache; // one texture for the whole run (it used to be created again for every bar / scenario jump)
             const int n = 64;
             var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             for (var y = 0; y < n; y++)
@@ -144,7 +201,8 @@ namespace ChemicalSafety.Presentable
             }
 
             tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+            _playCache = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+            return _playCache;
         }
 
         // one button of the bar: the client's frame, the icon on one side and the label in the rest, all inset from the frame edge
@@ -185,10 +243,18 @@ namespace ChemicalSafety.Presentable
             var tr = new GameObject("Bar");
             tr.transform.SetParent(transform, false);
             _timerRoot = tr.transform;
-            var canvas = PresentableUi.WorldCanvas("BarCanvas", _timerRoot, new Vector2(BarW, BarH), BarScale, true, 30);
+            Canvas canvas;
+            RectTransform host;
+            if (VerticalBar)
+            {
+                canvas = BuildVertical(out host);
+            }
+            else
+            {
+            canvas = PresentableUi.WorldCanvas("BarCanvas", _timerRoot, new Vector2(BarW, BarH), BarScale, true, 30);
             _timerGroup = canvas.gameObject.AddComponent<CanvasGroup>();
             FingerPokeSystem.RefreshGroup(canvas);
-            var host = (RectTransform)canvas.transform;
+            host = (RectTransform)canvas.transform;
 
             // glass base: the client's panel, see-through so the room stays visible behind it
             PresentableUi.Img(PresentableUi.Rect("Glass", host, Vector2.zero, Vector2.one), HudArt.Get("Ui/Hud/01_blank_popup_panel"),
@@ -230,12 +296,21 @@ namespace ChemicalSafety.Presentable
                 _scenario.fontSizeMin = 22f;
                 _lastScenario = ScenarioNav.Current;
             }
+            } // old horizontal bar
 
             // milestone flash below the bar ("5 MINUTES LEFT")
             var fl = PresentableUi.Centered("Flash", host, new Vector2(0f, -96f), new Vector2(700f, 60f));
+            if (_vertical)
+            {
+                // vertical bar: the flash sits to the right of the bar's top edge, left aligned
+                fl.anchorMin = fl.anchorMax = new Vector2(1f, 1f);
+                fl.pivot = new Vector2(0f, 0.5f);
+                fl.anchoredPosition = new Vector2(30f, -40f);
+            }
+
             _flashGroup = fl.gameObject.AddComponent<CanvasGroup>();
             _flashGroup.alpha = 0f;
-            _flash = PresentableUi.Text(fl, " ", 40f, new Color(1f, 0.85f, 0.3f, 1f), TextAlignmentOptions.Center, true);
+            _flash = PresentableUi.Text(fl, " ", 40f, new Color(1f, 0.85f, 0.3f, 1f), _vertical ? TextAlignmentOptions.Left : TextAlignmentOptions.Center, true);
             _flash.textWrappingMode = TextWrappingModes.NoWrap;
             // client 2026-11-19: the bar text was hidden behind the fume hood's top edge when the learner stood at the hood (TextMeshPro text is depth tested):
             // the same Times New Roman with the overlay shader is drawn on top of everything; only the bar uses it
@@ -243,13 +318,18 @@ namespace ChemicalSafety.Presentable
             if (hudFont != null)
                 foreach (var tmp in canvas.GetComponentsInChildren<TextMeshProUGUI>(true))
                     tmp.font = hudFont;
-            PresentableUi.AlwaysOnTop(canvas);
+            if (_vertical)
+                AlwaysOnTopShared(canvas);
+            else
+                PresentableUi.AlwaysOnTop(canvas);
 
             // drag the whole bar with the ray (a press on a button still clicks it)
             var drag = DraggablePanel.Attach(this);
             drag.OnHeadOffset = o =>
             {
-                _barOffset = new Vector3(Mathf.Clamp(o.x, -0.7f, 0.7f), Mathf.Clamp(o.y, -0.45f, 0.9f), Mathf.Clamp(o.z, 0.6f, 1.4f));
+                _barOffset = _vertical
+                    ? new Vector3(Mathf.Clamp(o.x, -0.9f, 0.4f), Mathf.Clamp(o.y, -0.45f, 0.45f), Mathf.Clamp(o.z, 0.6f, 1.4f))
+                    : new Vector3(Mathf.Clamp(o.x, -0.7f, 0.7f), Mathf.Clamp(o.y, -0.45f, 0.9f), Mathf.Clamp(o.z, 0.6f, 1.4f));
             };
             _born = Time.unscaledTime;
 
@@ -268,11 +348,268 @@ namespace ChemicalSafety.Presentable
                 new Color(1f, 0.6f, 0.15f, 1f), TextAlignmentOptions.Center, true);
             PresentableUi.Text("Sub", th, new Vector2(0.03f, 0.08f), new Vector2(0.97f, 0.45f), Loc.T("GENERAL", "TimeUpSub"), 46f,
                 Color.white, TextAlignmentOptions.Center, false);
-            PresentableUi.AlwaysOnTop(tc);
+            if (_vertical)
+                AlwaysOnTopShared(tc);
+            else
+                PresentableUi.AlwaysOnTop(tc);
             _toastRoot.gameObject.SetActive(false);
 
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.spatialBlend = 0f;
+        }
+
+        // ------------------------------------------------------------------ vertical bar (client 2026-11-30)
+        // Look: a slim frosted-glass capsule on the left (translucent tint, soft white edge, no heavy effects), flat rows, a white tile under the row the
+        // ray points at, and a round tab on the bar's right edge that expands / collapses it. All shapes use the shared 9-sliced capsule sprite.
+
+        // the glass colour the client picked (light cyan-blue, see-through): cyan edge + dark navy veil over the room
+        private static readonly Color GlassEdge = new Color(0.35f, 0.8f, 1f, 0.45f);
+        private static readonly Color GlassFill = new Color(0.03f, 0.08f, 0.13f, 0.42f);
+        private static readonly Color RowInfo = new Color(1f, 1f, 1f, 0.07f);
+        private static readonly Color RowHot = new Color(1f, 1f, 1f, 0.30f); // see-through even when hovered, the text stays white
+        private static readonly Color RowRest = new Color(1f, 1f, 1f, 0f); // buttons at rest: soft glass fill + outline (info tiles are fill only)
+        private static readonly Color RowEdge = new Color(0.8f, 0.94f, 1f, 0.2f); // the whole pill is this thin veil, so the room shows through
+        private static readonly Color InkLight = new Color(1f, 1f, 1f, 1f);
+        private static readonly Color InkDark = new Color(0.06f, 0.12f, 0.22f, 1f);
+        private static readonly Color Clear = new Color(1f, 1f, 1f, 0f);
+
+        private static void PinTopLeft(RectTransform rt, Vector2 size)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size;
+        }
+
+        private Canvas BuildVertical(out RectTransform host)
+        {
+            _vertical = true;
+            _collapse = _expanded ? 0f : 1f;
+            var canvas = PresentableUi.WorldCanvas("BarCanvas", _timerRoot, new Vector2(VBarW, 360f), VScale, true, 30);
+            _timerGroup = canvas.gameObject.AddComponent<CanvasGroup>();
+            FingerPokeSystem.RefreshGroup(canvas);
+            host = (RectTransform)canvas.transform;
+            _vCanvas = host;
+            host.pivot = new Vector2(0f, 0.5f); // the left edge is the anchor: it stays put while the bar widens / narrows
+            host.anchoredPosition = Vector2.zero;
+
+            var capsule = HudArt.Pill();
+            PresentableUi.Img(PresentableUi.Rect("GlassEdge", host, Vector2.zero, Vector2.one), capsule, GlassEdge, sliced: true);
+            PresentableUi.Img(PresentableUi.Rect("Glass", host, Vector2.zero, Vector2.one, new Vector2(2f, 2f), new Vector2(-2f, -2f)), capsule, GlassFill,
+                sliced: true, raycast: true);
+
+            const float rowW = VBarW - VPad * 2f; // 224
+            const float cxExp = VBarW * 0.5f;
+            const float cxRail = VRailW * 0.5f;
+            _items = new VItem[6];
+
+            // 0: header = the scenario ("Scenario: 3" expanded, just "3" in the rail); the edge tab sits to its right
+            const float chipW = VBarW - VPad - 36f; // leaves room for the tab (it covers the last 26 px inside the bar)
+            var chipRt = PresentableUi.Centered("Scenario", host, Vector2.zero, new Vector2(chipW, 52f));
+            PinTopLeft(chipRt, new Vector2(chipW, 52f));
+            PresentableUi.Img(chipRt, capsule, RowInfo, sliced: true);
+            var scLabel = PresentableUi.Centered("Label", chipRt, Vector2.zero, new Vector2(chipW - 24f, 44f));
+            _scenario = PresentableUi.Text(scLabel, FormatScenario(ScenarioNav.Current), 38f, Color.white, TextAlignmentOptions.Center, true);
+            _scenario.textWrappingMode = TextWrappingModes.NoWrap;
+            _scenario.enableAutoSizing = true;
+            _scenario.fontSizeMax = 38f;
+            _scenario.fontSizeMin = 20f;
+            _scLabelGroup = scLabel.gameObject.AddComponent<CanvasGroup>();
+            var scNum = PresentableUi.Centered("Number", chipRt, Vector2.zero, new Vector2(44f, 44f));
+            _scenarioNum = PresentableUi.Text(scNum, ScenarioNav.Current.ToString(), 34f, Color.white, TextAlignmentOptions.Center, true);
+            _scenarioNum.textWrappingMode = TextWrappingModes.NoWrap;
+            _scenarioNum.enableAutoSizing = true;
+            _scenarioNum.fontSizeMax = 34f;
+            _scenarioNum.fontSizeMin = 18f;
+            _scNumGroup = scNum.gameObject.AddComponent<CanvasGroup>();
+            _scNumGroup.alpha = 0f;
+            _lastScenario = ScenarioNav.Current;
+            _items[0] = new VItem { rt = chipRt, expW = chipW, expH = 52f, expX = VPad + chipW * 0.5f, railW = 44f, railH = 44f, railX = cxRail, isHeader = true };
+
+            // 1: timer (a flat tile; Update tints it amber / red when time runs short)
+            var tRt = PresentableUi.Centered("Timer", host, Vector2.zero, new Vector2(rowW, 56f));
+            PinTopLeft(tRt, new Vector2(rowW, 56f));
+            _timerFrame = PresentableUi.Img(tRt, capsule, RowInfo, sliced: true);
+            _timeRt = PresentableUi.Centered("Time", tRt, Vector2.zero, new Vector2(130f, 44f));
+            _time = PresentableUi.Text(_timeRt, SessionClock.Format(SessionClock.LimitSeconds), 46f, Color.white, TextAlignmentOptions.Center, true);
+            _time.textWrappingMode = TextWrappingModes.NoWrap;
+            _time.enableAutoSizing = true;
+            _time.fontSizeMax = 46f;
+            _time.fontSizeMin = 12f;
+            _items[1] = new VItem { rt = tRt, expW = rowW, expH = 56f, expX = cxExp, railW = VRailRow, railH = 40f, railX = cxRail };
+
+            // 2: thin divider between the information and the actions
+            var dRt = PresentableUi.Centered("Divider", host, Vector2.zero, new Vector2(rowW, 2f));
+            PinTopLeft(dRt, new Vector2(rowW, 2f));
+            PresentableUi.Img(dRt, null, new Color(1f, 1f, 1f, 0.22f));
+            _items[2] = new VItem { rt = dRt, expW = rowW, expH = 2f, expX = cxExp, railW = 36f, railH = 2f, railX = cxRail };
+
+            // 3..5: Back / Next / Pause: icon + label, a white tile under the hovered row; icon only in the rail
+            _backRt = AddRow(host, "Back", HudArt.Get("Ui/Hud/06_back_chevrons_icon"), Loc.T("GENERAL", "BarBack"),
+                () => { if (!_busy && _visible) ScenarioNav.RequestPrevious(); }, 3, true, out _, out _);
+            _backGroup = _backRt.gameObject.AddComponent<CanvasGroup>();
+            var nextRt = AddRow(host, "Next", HudArt.Get("Ui/Hud/07_next_chevrons_icon"), Loc.T("GENERAL", "BarNext"),
+                () => { if (!_busy && _visible) ScenarioNav.RequestNext(); }, 4, false, out _, out _);
+            _nextGroup = nextRt.gameObject.AddComponent<CanvasGroup>();
+            _pauseSprite = HudArt.Get("Ui/Hud/08_pause_icon");
+            _playSprite = PlaySprite();
+            AddRow(host, "Pause", _pauseSprite, Loc.T("GENERAL", "BarPause"), TogglePause, 5, false, out _pauseText, out _pauseIcon);
+
+            // edge tab: a round white button on the bar's right edge (like a sidebar's "<" / ">" handle), flips with the state
+            var tabRt = PresentableUi.Rect("EdgeTab", host, new Vector2(0f, 1f), new Vector2(0f, 1f));
+            tabRt.pivot = new Vector2(0.5f, 0.5f);
+            tabRt.sizeDelta = new Vector2(VTabSize, VTabSize);
+            _tabRt = tabRt;
+            // transparent glass like the rows (not white): outline + soft fill
+            var tabImg = PresentableUi.Img(tabRt, capsule, RowEdge, sliced: true, raycast: true);
+            PresentableUi.Img(PresentableUi.Rect("Fill", tabRt, Vector2.zero, Vector2.one, new Vector2(2f, 2f), new Vector2(-2f, -2f)), capsule, RowRest, sliced: true);
+            _chevRt = PresentableUi.Centered("Chevron", tabRt, Vector2.zero, new Vector2(24f, 24f));
+            for (var s = -1; s <= 1; s += 2)
+            {
+                var arm = PresentableUi.Centered(s < 0 ? "ArmUp" : "ArmDown", _chevRt, new Vector2(1.5f, -s * 4.5f), new Vector2(15f, 4f));
+                arm.localRotation = Quaternion.Euler(0f, 0f, s * 40f);
+                PresentableUi.Img(arm, capsule, InkLight);
+            }
+
+            var tabBtn = tabRt.gameObject.AddComponent<Button>();
+            tabBtn.targetGraphic = tabImg;
+            tabBtn.transition = Selectable.Transition.None;
+            var tabLift = tabRt.gameObject.AddComponent<HoverLift>();
+            tabLift.Init(tabRt);
+            tabBtn.onClick.AddListener(tabLift.Press);
+            tabBtn.onClick.AddListener(ToggleExpanded);
+
+            _vShowBack = ScenarioNav.CanPrevious;
+            _backRt.gameObject.SetActive(_vShowBack);
+            Relayout();
+            return canvas;
+        }
+
+        private RectTransform AddRow(RectTransform host, string name, Sprite icon, string label, UnityEngine.Events.UnityAction onClick, int slot, bool isBack,
+            out TextMeshProUGUI text, out Image iconImg)
+        {
+            const float rowW = VBarW - VPad * 2f;
+            const float iconSize = 30f;
+            const float iconPad = 20f;
+            var rt = PresentableUi.Centered(name, host, Vector2.zero, new Vector2(rowW, VRowH));
+            PinTopLeft(rt, new Vector2(rowW, VRowH));
+            // a real button look so it reads as clickable: a thin glass outline + a soft fill at rest, the fill turns white under the ray / finger
+            var edge = PresentableUi.Img(rt, HudArt.Pill(), RowEdge, sliced: true, raycast: true);
+            var fill = PresentableUi.Img(PresentableUi.Rect("Fill", rt, Vector2.zero, Vector2.one, new Vector2(2f, 2f), new Vector2(-2f, -2f)), HudArt.Pill(),
+                RowRest, sliced: true);
+            var iconX = -rowW * 0.5f + iconPad + iconSize * 0.5f;
+            var iconRt = PresentableUi.Centered("Icon", rt, new Vector2(iconX, 0f), new Vector2(iconSize, iconSize));
+            iconImg = PresentableUi.Img(iconRt, icon, InkLight, preserveAspect: true);
+            var labelLeft = iconPad + iconSize + 12f;
+            var labelW = rowW - labelLeft - 14f;
+            var labelRt = PresentableUi.Centered("Label", rt, new Vector2(-rowW * 0.5f + labelLeft + labelW * 0.5f, 1f), new Vector2(labelW, 44f));
+            // ONE size for every row label: PREVIOUS (the longest word) just fits at 28, so Next / Pause / Resume use the same 28 and nothing differs
+            text = PresentableUi.Text(labelRt, label, 28f, Color.white, TextAlignmentOptions.MidlineLeft, true);
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.enableAutoSizing = true;
+            text.fontSizeMax = 28f;
+            text.fontSizeMin = 18f;
+
+            var item = new VItem
+            {
+                rt = rt, expW = rowW, expH = VRowH, expX = VBarW * 0.5f, railW = VRailRow, railH = VRailRow, railX = VRailW * 0.5f, isBack = isBack,
+                icon = iconRt, iconX = iconX, labelGroup = labelRt.gameObject.AddComponent<CanvasGroup>(), fill = fill, iconImg = iconImg, label = text
+            };
+            _items[slot] = item;
+
+            var button = rt.gameObject.AddComponent<Button>();
+            button.targetGraphic = edge;
+            button.transition = Selectable.Transition.None;
+            var lift = rt.gameObject.AddComponent<HoverLift>();
+            lift.Init(rt);
+            button.onClick.AddListener(lift.Press);
+            button.onClick.AddListener(onClick);
+            lift.HoverChanged += on => SetRowHot(item, on); // lives and dies with the row (same object tree): nothing to unsubscribe
+            return rt;
+        }
+
+        // the row under the ray / finger: white tile, dark text (like the highlighted item of a modern sidebar); the icons are blue neon outlines
+        // that read well on both the glass and the white tile, so they keep their own colours
+        private static void SetRowHot(VItem it, bool hot)
+        {
+            it.fill.color = hot ? RowHot : RowRest;
+            it.label.color = InkLight;
+        }
+
+        private void ToggleExpanded()
+        {
+            _expanded = !_expanded;
+            PresentableFx.Play(PresentableFx.Tick, 0.8f);
+        }
+
+        // Lays the bar out for the current collapse amount and Back visibility. Called only while the bar is animating or when Back appears /
+        // disappears, never every frame. Allocation free (fixed arrays, no LINQ). Positions are measured from the bar's top-left corner.
+        private void Relayout()
+        {
+            if (_items == null || _vCanvas == null)
+                return;
+            var e = _collapse * _collapse * (3f - 2f * _collapse);
+            var w = Mathf.Lerp(VBarW, VRailW, e);
+            var labelFade = Mathf.Clamp01(1f - e * 2.2f); // the text is gone before the bar gets narrow
+            var numFade = Mathf.Clamp01((e - 0.45f) * 2.2f);
+
+            // header (scenario chip)
+            var hd = _items[0];
+            hd.rt.sizeDelta = new Vector2(Mathf.Lerp(hd.expW, hd.railW, e), Mathf.Lerp(hd.expH, hd.railH, e));
+            hd.rt.anchoredPosition = new Vector2(Mathf.Lerp(hd.expX, hd.railX, e), -VHeader * 0.5f);
+            _scLabelGroup.alpha = labelFade;
+            _scNumGroup.alpha = numFade;
+
+            // the stack under it
+            var y = VHeader + VGap;
+            for (var i = 1; i < _items.Length; i++)
+            {
+                var it = _items[i];
+                if (it.isBack && !_vShowBack)
+                    continue;
+                var h = Mathf.Lerp(it.expH, it.railH, e);
+                it.rt.sizeDelta = new Vector2(Mathf.Lerp(it.expW, it.railW, e), h);
+                it.rt.anchoredPosition = new Vector2(Mathf.Lerp(it.expX, it.railX, e), -(y + h * 0.5f));
+                y += h + VGap;
+                if (it.labelGroup != null)
+                    it.labelGroup.alpha = labelFade;
+                if (it.icon != null)
+                    it.icon.anchoredPosition = new Vector2(Mathf.Lerp(it.iconX, 0f, e), it.icon.anchoredPosition.y);
+            }
+
+            _vCanvas.sizeDelta = new Vector2(w, y - VGap + VBottom);
+            _timeRt.sizeDelta = new Vector2(Mathf.Lerp(130f, 50f, e), Mathf.Lerp(44f, 26f, e));
+            _time.fontSizeMax = Mathf.Lerp(46f, 24f, e);
+
+            // edge tab: on the right edge at header height; the chevron flips (collapse "<" -> expand ">")
+            _tabRt.anchoredPosition = new Vector2(w, -VHeader * 0.5f);
+            _chevRt.localScale = new Vector3(Mathf.Lerp(-1f, 1f, e), 1f, 1f);
+        }
+
+        // Same effect as PresentableUi.AlwaysOnTop (never hidden behind a prop) with ONE material per source material instead of a new material per
+        // graphic: far fewer materials and draw calls, and everything is destroyed with the bar (OnDestroy), so nothing is left behind when it is re-created.
+        private void AlwaysOnTopShared(Canvas canvas)
+        {
+            foreach (var g in canvas.GetComponentsInChildren<Graphic>(true))
+            {
+                if (g is TMP_Text tmp)
+                    tmp.fontSharedMaterial = OnTopOf(tmp.fontSharedMaterial);
+                else
+                    g.material = OnTopOf(g.defaultMaterial);
+            }
+        }
+
+        private Material OnTopOf(Material source)
+        {
+            if (_onTop == null)
+                _onTop = new System.Collections.Generic.Dictionary<Material, Material>(4);
+            if (!_onTop.TryGetValue(source, out var m))
+            {
+                m = new Material(source);
+                m.SetFloat("unity_GUIZTestMode", (float)UnityEngine.Rendering.CompareFunction.Always);
+                _onTop[source] = m;
+            }
+
+            return m;
         }
 
         private static string FormatScenario(int n) => string.Format(Loc.T("GENERAL", "BarScenario"), n);
@@ -286,6 +623,8 @@ namespace ChemicalSafety.Presentable
                 return;
             _lastScenario = n;
             _scenario.text = FormatScenario(n);
+            if (_scenarioNum != null)
+                _scenarioNum.text = n.ToString();
         }
 
         private void TogglePause()
@@ -321,8 +660,15 @@ namespace ChemicalSafety.Presentable
                 var blink = !paused || Mathf.Repeat(Time.unscaledTime, 1.2f) < 0.8f;
                 _time.color = new Color(col.r, col.g, col.b, blink ? 1f : 0.35f);
                 // timer frame tint: calm = the blue of the design, then amber / red when time runs short
-                _timerFrame.color = Color.Lerp(new Color(1f, 1f, 1f, 0.95f), new Color(col.r, col.g * 0.8f, col.b * 0.7f, 1f),
-                    (remaining <= 300f || paused ? 0.55f : 0f) + 0.3f * pulse);
+                var tint = (remaining <= 300f || paused ? 0.55f : 0f) + 0.3f * pulse;
+                if (_vertical)
+                {
+                    // flat glass tile: clear white veil when calm, amber / red when time runs short
+                    var k = Mathf.Clamp01(tint);
+                    _timerFrame.color = new Color(Mathf.Lerp(1f, col.r, k), Mathf.Lerp(1f, col.g * 0.8f, k), Mathf.Lerp(1f, col.b * 0.7f, k), Mathf.Lerp(0.13f, 0.5f, k));
+                }
+                else
+                    _timerFrame.color = Color.Lerp(new Color(1f, 1f, 1f, 0.95f), new Color(col.r, col.g * 0.8f, col.b * 0.7f, 1f), tint);
 
                 if (paused != _lastPaused)
                 {
@@ -335,6 +681,11 @@ namespace ChemicalSafety.Presentable
                 var showPrev = ScenarioNav.CanPrevious;
                 if (_backRt.gameObject.activeSelf != showPrev)
                     _backRt.gameObject.SetActive(showPrev);
+                if (_vertical && showPrev != _vShowBack)
+                {
+                    _vShowBack = showPrev;
+                    Relayout(); // the stack closes the gap / opens the slot for Back
+                }
                 _backGroup.alpha = ScenarioNav.CanPrevious && !_busy ? 1f : 0.4f;
                 _nextGroup.alpha = ScenarioNav.CanNext && !_busy ? 1f : 0.4f;
 
@@ -380,20 +731,31 @@ namespace ChemicalSafety.Presentable
 
         private void LateUpdate()
         {
+            if (_vertical)
+            {
+                var target = _expanded ? 0f : 1f;
+                if (_collapse != target)
+                {
+                    _collapse = Mathf.MoveTowards(_collapse, target, Time.unscaledDeltaTime / VCollapseSeconds);
+                    Relayout();
+                }
+            }
+
             if (_cam == null)
                 return;
             // fixed in the view: the whole offset rotates with the head, with a short smoothing so it does not jitter
             var k = _snapped ? 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime) : 1f;
-            Place(_timerRoot, _barOffset, k);
+            Place(_timerRoot, _barOffset, k, _vertical); // the vertical bar stays square to the view (no skew at the left edge), the old bar faced the head
             if (_toastRoot.gameObject.activeSelf)
                 Place(_toastRoot, ToastOffset, k);
             _snapped = true;
         }
 
-        private void Place(Transform t, Vector3 offset, float k)
+        private void Place(Transform t, Vector3 offset, float k, bool squareToView = false)
         {
             var pos = _cam.position + _cam.rotation * offset;
-            var rot = Quaternion.LookRotation(pos - _cam.position, _cam.up);
+            // squareToView: same orientation as the head, so the panel is an undistorted upright rectangle in the view wherever it sits
+            var rot = squareToView ? _cam.rotation : Quaternion.LookRotation(pos - _cam.position, _cam.up);
             t.SetPositionAndRotation(Vector3.Lerp(t.position, pos, k), Quaternion.Slerp(t.rotation, rot, k));
         }
 
