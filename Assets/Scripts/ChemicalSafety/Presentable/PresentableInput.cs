@@ -50,6 +50,13 @@ namespace ChemicalSafety.Presentable
         }
 
         /// <summary>True while the controller ray (not the fingertip) drives the UI.</summary>
-        public static bool RayActive => AllowedIn(ActiveScenario);
+        public static bool RayActive => AllowedIn(ActiveScenario) || LoginRay;
+
+        /// <summary>True only while the login screen is open and uses the controller ray (LoginScreen sets / clears it).</summary>
+        public static bool LoginRay { get; set; }
+
+        // Enter Play Mode with Domain Reload off keeps statics between runs: start every run with the ray flag cleared
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => LoginRay = false;
     }
 }

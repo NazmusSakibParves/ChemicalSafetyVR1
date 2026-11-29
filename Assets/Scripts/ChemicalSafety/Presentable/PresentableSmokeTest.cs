@@ -940,7 +940,7 @@ namespace ChemicalSafety.Presentable
             var below = Mathf.Atan2(-d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
             Say("login keyboard: centre " + below.ToString("0") + " deg below the eye line (expected <= 35), " + d.magnitude.ToString("0.00") + " m away");
             var chrome = Get<System.Collections.Generic.List<CanvasGroup>>(login, "_chrome");
-            Say("login: footer (START, toggle, credits) faded while typing = " + (chrome.Count > 0 && chrome[0].alpha < 0.1f) + " (expected True)");
+            Say("login: footer (START, toggle, credits) faded while typing = " + (chrome.Count > 0 && chrome[0].alpha < 0.1f) + " (expected True for the finger login, False for the ray login: START and the toggle stay visible)");
             if (cam != null)
             {
                 Rect View(RectTransform rt)
@@ -988,7 +988,7 @@ namespace ChemicalSafety.Presentable
                 onKey.Invoke(login, new object[] { k });
             onKey.Invoke(login, new object[] { "DONE" }); // contact -> closed
             yield return new WaitForSeconds(1.6f);
-            Say("login toggle check: ray active = " + PresentableInput.RayActive + " (expected False), left poke = " + FingerPokeSystem.LeftPokeEnabled);
+            Say("login toggle check: ray active = " + PresentableInput.RayActive + " (expected True while the login uses the ray, False for the finger login), left poke = " + FingerPokeSystem.LeftPokeEnabled);
             var panelT = Get<Transform>(login, "_panelT");
             var canvases = new System.Collections.Generic.List<Canvas>();
             FingerPokeSystem.CollectCanvases(canvases);

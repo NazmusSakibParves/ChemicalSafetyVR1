@@ -29,6 +29,45 @@ namespace ChemicalSafety.Presentable
         private const float ArcRadius = 2.25f;
         private const float ArcHeight = 2.3f;
 
+        /// <summary>Client request: the touch keyboard can be dragged (up / down / left / right) by the frame around the keys. false = the old fixed keyboard.</summary>
+        private const bool KeyboardDraggable = true;
+
+        /// <summary>Client 2026-11-29: login and keyboard are driven by the controller ray (not the finger). false = the old finger login with the old layout.</summary>
+        private const bool LoginUsesRay = true;
+
+        // ray layout (all distances / heights are head-relative: the stage root sits at the head)
+        private const float RayCardDistance = 1.35f; // safe distance, card centre at eye level
+        private const float RayCardScale = 1.3f; // card pixel size x this, so the card keeps a comfortable size at the longer distance
+        private const float RayKbDistance = 1.2f; // a little in front of the card
+        private const float RayKbY = -0.52f; // keyboard centre below the eye line: its top edge sits just under the card frame, so START and the toggle stay free
+        private const float RayKbPx = 0.0008f; // keyboard pixel size (finger layout: 0.00088)
+        private const float RayLogoGap = 4f; // px between the card's bottom edge and the logo banner
+
+        private bool _rayLogin;
+        private Transform _logoT;
+        private float _logoDrop;
+        private float _logoKbDrop; // from the keyboard centre down to the logo centre (frame bottom + logo half height)
+        private Transform _ctrl;
+        private float _ctrlNext;
+        private Vector3 _grabLocal;
+        private bool _rayWasDown;
+
+        // client: the keyboard frame (padding / border) is black; hover and grab only lift it a little
+        private static readonly Color MoveBarIdle = new Color(0.01f, 0.02f, 0.03f, 0.96f);
+        private static readonly Color MoveBarHover = new Color(0.07f, 0.11f, 0.14f, 0.98f);
+        private static readonly Color MoveBarHeld = new Color(0.12f, 0.2f, 0.26f, 1f);
+
+        // keyboard frame in canvas pixels (keys fill x +-416, y -187..225 of the 860 x 470 canvas): the frame is the grab zone, the key block (+12 px poke margin) is not
+        private const float FrameHalfW = 470f, FrameHalfH = 252f, FrameCy = -2f;
+        private const float KeysHalfW = 428f, KeysTop = 237f, KeysBottom = -199f;
+
+        // keyboard drag state (no allocations while dragging)
+        private RectTransform _moveBar;
+        private Image _moveBarImg;
+        private float _kbPitch;
+        private int _dragHand = -1; // -1 none, 0 right, 1 left
+        private Vector3 _dragLast;
+
         [SerializeField] private PresentableArt art;
         [SerializeField] private Material backdropMat;
         [SerializeField] private Material domeMat;
@@ -134,7 +173,9 @@ namespace ChemicalSafety.Presentable
             _contact = string.Empty;
             Loc.SetLanguage(Lang.En);
             LockRig(rigRoot);
-            FingerPokeSystem.LeftPokeEnabled = true; // both index fingers can type
+            _rayLogin = LoginUsesRay && PresentableInput.Mode == InputMode.ControllerRay;
+            PresentableInput.LoginRay = _rayLogin; // ray line + controller model on, finger poke off, until Close()
+            FingerPokeSystem.LeftPokeEnabled = true; // both index fingers can type (finger login only)
             Build();
             Subscribe(true);
             yield return fader.FadeTo(0f, 1.0f);
@@ -149,13 +190,20 @@ namespace ChemicalSafety.Presentable
         public void Close()
         {
             UnlockRig();
+            PresentableInput.LoginRay = false;
             FingerPokeSystem.LeftPokeEnabled = false;
             if (_root != null)
                 Destroy(_root.gameObject);
             _root = null;
+            _logoT = null;
+            _ctrl = null;
+            _rayWasDown = false;
             _chrome.Clear();
             _panelT = null;
             _kbT = null;
+            _moveBar = null;
+            _moveBarImg = null;
+            _dragHand = -1;
             _logoGroup = null;
             _keys.Clear();
             _groups.Clear();
@@ -163,6 +211,11 @@ namespace ChemicalSafety.Presentable
             _molPhase.Clear();
             _rings.Clear();
         }
+
+        // the ray flag must never outlive the login (scene reload, disabled object)
+        private void OnDisable() => PresentableInput.LoginRay = false;
+
+        private void OnDestroy() => PresentableInput.LoginRay = false;
 
         /// <summary>Test hook (smoke test): fills the fields and presses START.</summary>
         public bool SubmitForTest(string name, string contact, Lang lang, string trainingId = "1")
@@ -209,12 +262,23 @@ namespace ChemicalSafety.Presentable
 
         private Vector3 Local(Vector3 p) => _root.TransformPoint(p);
 
+        // horizontal direction of d (keeps a panel vertical); falls back to the stage's forward
+        private Vector3 FlatDir(Vector3 d)
+        {
+            d.y = 0f;
+            return d.sqrMagnitude > 0.0001f ? d.normalized : _root.forward;
+        }
+
+        private float CardPx => _rayLogin ? Px * RayCardScale : Px;
+
         private Canvas MakeCanvas(string name, Vector2 size, Vector3 localPos, float pitch, float px = Px)
         {
             var canvas = PresentableUi.WorldCanvas(name, _root, size, px, true, 5);
             var t = canvas.transform;
             t.position = Local(localPos);
             var dir = (Local(localPos) - _head.position).normalized;
+            if (_rayLogin)
+                dir = FlatDir(dir); // upright: turn toward the head, never lean
             t.rotation = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(pitch, 0f, 0f);
             var g = canvas.gameObject.AddComponent<CanvasGroup>();
             g.alpha = 0f;
@@ -271,7 +335,9 @@ namespace ChemicalSafety.Presentable
         private void BuildPanel()
         {
             const float cw = 860f, ch = 860f;
-            var canvas = MakeCanvas("LoginPanel", new Vector2(cw, ch), new Vector3(0f, -PanelDrop, PanelDistance), 0f);
+            var canvas = _rayLogin
+                ? MakeCanvas("LoginPanel", new Vector2(cw, ch), new Vector3(0f, 0f, RayCardDistance), 0f, CardPx) // eye level, safe distance
+                : MakeCanvas("LoginPanel", new Vector2(cw, ch), new Vector3(0f, -PanelDrop, PanelDistance), 0f);
             _panelT = canvas.transform;
             _panelBase = _panelT.position;
             var host = canvas.transform;
@@ -416,7 +482,18 @@ namespace ChemicalSafety.Presentable
         private void BuildKeyboardAndLogos()
         {
             // partner logos under the panel
-            var logoCanvas = MakeCanvas("LoginLogos", new Vector2(860f, 120f), new Vector3(0f, -0.475f, PanelDistance - 0.04f), -8f);
+            // ray layout: straight (no tilt), same size and width as the card, hanging directly under its bottom edge (Update keeps it there)
+            var logoCanvas = _rayLogin
+                ? MakeCanvas("LoginLogos", new Vector2(860f, 120f), new Vector3(0f, -0.5f, RayCardDistance), 0f, CardPx)
+                : MakeCanvas("LoginLogos", new Vector2(860f, 120f), new Vector3(0f, -0.475f, PanelDistance - 0.04f), -8f);
+            if (_rayLogin)
+            {
+                _logoT = logoCanvas.transform;
+                _logoDrop = (430f + 60f + RayLogoGap) * CardPx;
+                _logoKbDrop = (FrameHalfH - FrameCy) * RayKbPx + (60f + RayLogoGap) * CardPx;
+                _logoT.SetPositionAndRotation(_panelT.position - _panelT.up * _logoDrop, _panelT.rotation);
+            }
+
             _logoGroup = logoCanvas.GetComponent<CanvasGroup>();
             var logo = PresentableUi.Rect("Logos", logoCanvas.transform, Vector2.zero, Vector2.one);
             var li = logo.gameObject.AddComponent<Image>();
@@ -427,10 +504,13 @@ namespace ChemicalSafety.Presentable
             // touch keyboard
             const float cw = 860f, ch = 470f;
             // chest-high, close and tilted like a laptop: about 27 degrees below the eye line instead of 51 (seated: a little closer and steeper)
-            var kbPos = _seated ? new Vector3(0f, -0.27f, 0.50f) : new Vector3(0f, -0.28f, 0.56f);
-            var kb = MakeCanvas("LoginKeyboard", new Vector2(cw, ch), kbPos, _seated ? 14f : 10f, KeyPx);
+            // ray layout: upright, a bit smaller, at a safe distance just under the card (head-relative, so standing and seated are the same)
+            var kbPos = _rayLogin ? new Vector3(0f, RayKbY, RayKbDistance) : _seated ? new Vector3(0f, -0.27f, 0.50f) : new Vector3(0f, -0.28f, 0.56f);
+            _kbPitch = _rayLogin ? 0f : _seated ? 14f : 10f;
+            var kb = MakeCanvas("LoginKeyboard", new Vector2(cw, ch), kbPos, _kbPitch, _rayLogin ? RayKbPx : KeyPx);
             _kbT = kb.transform;
             _kbBase = _kbT.position;
+            _dragHand = -1;
             _kbGroup = kb.GetComponent<CanvasGroup>();
             _groups.Remove(_kbGroup); // the keyboard fades with focus, not with the entrance
             _kbGroup.alpha = 0f;
@@ -443,6 +523,15 @@ namespace ChemicalSafety.Presentable
             AddRow(host, ch, 3, new[] { "SHIFT", "z", "x", "c", "v", "b", "n", "m", "BACK" }, new[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 1.5f });
             AddRow(host, ch, 4, new[] { "@", ".", "_", "-", "+", "SPACE", "DONE" }, new[] { 1, 1, 1, 1, 1, 3f, 2f });
             RefreshKeys();
+
+            if (KeyboardDraggable)
+            {
+                // frame (padding) around the keys: grab it and drag. Not a Button, so no key and no poke can ever fire from it.
+                _moveBar = PresentableUi.Centered("KbFrame", host, new Vector2(0f, FrameCy), new Vector2(FrameHalfW * 2f, FrameHalfH * 2f));
+                _moveBarImg = PresentableUi.Img(_moveBar, null, MoveBarIdle);
+                _moveBarImg.raycastTarget = false;
+                _moveBar.SetAsFirstSibling(); // behind the keys
+            }
         }
 
         private void AddRow(Transform host, float ch, int row, string[] keys, float[] widths)
@@ -1094,6 +1183,166 @@ namespace ChemicalSafety.Presentable
             }
         }
 
+        // Moves the keyboard by a world delta (in its own plane), clamped around the head, and turns it toward the head. Only changes _kbBase /
+        // rotation, which Update() already reads. Also the test hook for the drag.
+        private void MoveKeyboard(Vector3 delta)
+        {
+            var local = _root.InverseTransformPoint(_kbBase + delta);
+            if (_rayLogin)
+            {
+                local.x = Mathf.Clamp(local.x, -1.00f, 1.00f);
+                local.y = Mathf.Clamp(local.y, -0.90f, 0.30f);
+                local.z = Mathf.Clamp(local.z, 0.60f, 1.60f);
+            }
+            else
+            {
+                local.x = Mathf.Clamp(local.x, -0.70f, 0.70f);
+                local.y = Mathf.Clamp(local.y, -0.65f, 0.35f);
+                local.z = Mathf.Clamp(local.z, 0.30f, 0.90f);
+            }
+
+            _kbBase = _root.TransformPoint(local);
+            var dir = (_kbBase - _head.position).normalized;
+            if (_rayLogin)
+                dir = FlatDir(dir);
+            if (dir.sqrMagnitude > 0.0001f)
+                _kbT.rotation = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(_kbPitch, 0f, 0f);
+        }
+
+        // Ray drag: trigger-down on the frame (never on a key) grabs the point under the ray, the keyboard follows while the trigger is held.
+        private void UpdateKeyboardRayDrag()
+        {
+            if ((_ctrl == null || !_ctrl.gameObject.activeInHierarchy) && Time.unscaledTime >= _ctrlNext)
+            {
+                _ctrl = ControllerRayPointer.FindController();
+                _ctrlNext = Time.unscaledTime + 0.5f; // no controller (editor): do not walk the hierarchy every frame
+            }
+
+            if (_ctrl == null || !_ctrl.gameObject.activeInHierarchy)
+            {
+                EndKeyboardDrag();
+                return;
+            }
+
+            var down = ControllerRayPointer.TriggerDown();
+            var origin = _ctrl.position;
+            var dir = _ctrl.forward;
+            var denom = Vector3.Dot(dir, _moveBar.forward);
+            var hit = false;
+            var point = default(Vector3);
+            if (denom > 0.0001f)
+            {
+                var t = Vector3.Dot(_moveBar.position - origin, _moveBar.forward) / denom;
+                if (t > 0.02f && t < 8f)
+                {
+                    point = origin + dir * t;
+                    hit = true;
+                }
+            }
+
+            if (_dragHand >= 0)
+            {
+                if (!down || !hit)
+                {
+                    EndKeyboardDrag();
+                }
+                else
+                {
+                    var grabbed = _moveBar.TransformPoint(_grabLocal); // the grabbed spot of the frame, now
+                    MoveKeyboard(point - grabbed);
+                }
+            }
+            else
+            {
+                var over = hit && OverBar(point, 0.03f, 0f, false);
+                _moveBarImg.color = over ? MoveBarHover : MoveBarIdle;
+                if (over && down && !_rayWasDown)
+                {
+                    _dragHand = 0;
+                    _grabLocal = _moveBar.InverseTransformPoint(point);
+                    _moveBarImg.color = MoveBarHeld;
+                    PresentableFx.Haptic(true, 0.4f, 0.05f);
+                }
+            }
+
+            _rayWasDown = down;
+        }
+
+        // Finger drag of the keyboard by its frame (either index finger).
+        private void UpdateKeyboardDrag(float shown)
+        {
+            if (_moveBar == null || _kbT == null || _root == null)
+                return;
+            if (shown < 0.6f || _closing)
+            {
+                EndKeyboardDrag();
+                return;
+            }
+
+            if (_rayLogin)
+            {
+                UpdateKeyboardRayDrag();
+                return;
+            }
+
+            if (_dragHand >= 0)
+            {
+                var hand = _dragHand == 0 ? GlovedHandPose.Right : GlovedHandPose.Left;
+                if (hand == null || !hand.HasTip || !OverBar(hand.PressPoint, 0.06f, 0.09f, true))
+                {
+                    EndKeyboardDrag();
+                    return;
+                }
+
+                var tip = hand.PressPoint;
+                var d = tip - _dragLast;
+                _dragLast = tip;
+                var delta = Vector3.Dot(d, _kbT.right) * _kbT.right + Vector3.Dot(d, _kbT.up) * _kbT.up; // in the keyboard plane: depth jitter is ignored
+                MoveKeyboard(delta);
+                return;
+            }
+
+            for (var h = 0; h < 2; h++)
+            {
+                var hand = h == 0 ? GlovedHandPose.Right : GlovedHandPose.Left;
+                if (hand == null || !hand.HasTip || !OverBar(hand.PressPoint, 0.03f, 0.02f, false))
+                    continue;
+                _dragHand = h;
+                _dragLast = hand.PressPoint;
+                _moveBarImg.color = MoveBarHeld;
+                PresentableFx.Haptic(h == 0, 0.4f, 0.05f);
+                return;
+            }
+        }
+
+        private void EndKeyboardDrag()
+        {
+            _dragHand = -1;
+            if (_moveBarImg != null)
+                _moveBarImg.color = MoveBarIdle;
+        }
+
+        // fingertip over the move bar: depth in front of it between -0.06 and maxFront, inside the bar rect grown by 'margin' metres
+        private bool OverBar(Vector3 tip, float maxFront, float margin, bool holding)
+        {
+            var local = _moveBar.InverseTransformPoint(tip);
+            var s = _moveBar.lossyScale;
+            var depth = -local.z * s.z;
+            if (depth < -0.06f || depth > maxFront)
+                return false;
+            var r = _moveBar.rect;
+            var mx = margin / Mathf.Max(0.0001f, s.x);
+            var my = margin / Mathf.Max(0.0001f, s.y);
+            if (local.x < r.xMin - mx || local.x > r.xMax + mx || local.y < r.yMin - my || local.y > r.yMax + my)
+                return false;
+            // the key block is never a grab zone: a fingertip there types, it does not drag (frame centre is at FrameCy, keys are in canvas coordinates)
+            // (once held, the finger may lag over the keys for a moment: the drag keeps going)
+            if (holding)
+                return true;
+            var cy = local.y + FrameCy;
+            return Mathf.Abs(local.x) > KeysHalfW || cy > KeysTop || cy < KeysBottom;
+        }
+
         private void Update()
         {
             if (_root == null)
@@ -1120,13 +1369,33 @@ namespace ChemicalSafety.Presentable
             {
                 if (cg == null)
                     continue;
+                if (_rayLogin)
+                {
+                    // ray layout: the keyboard opens BELOW the card, so START, the language toggle and the credits stay visible and usable
+                    // (the learner may press OK on the keyboard, or may not)
+                    if (cg.alpha != 1f)
+                        cg.alpha = 1f;
+                    if (!cg.interactable)
+                        cg.interactable = true;
+                    if (!cg.blocksRaycasts)
+                        cg.blocksRaycasts = true;
+                    continue;
+                }
+
                 cg.alpha = 1f - fe;
                 cg.interactable = fe < 0.3f;
                 cg.blocksRaycasts = fe < 0.3f;
             }
 
             if (_logoGroup != null)
-                _logoGroup.alpha = ease * (1f - fe);
+                _logoGroup.alpha = _logoT != null ? ease : ease * (1f - fe); // ray layout: the banner stays visible (it moves under the keyboard)
+            if (_logoT != null && _panelT != null && _kbT != null)
+            {
+                // glued under the card; while the keyboard is open it hangs under the keyboard instead (follows a dragged keyboard too)
+                var underCard = _panelT.position - _panelT.up * _logoDrop;
+                var underKb = _kbT.position - _kbT.up * _logoKbDrop;
+                _logoT.SetPositionAndRotation(Vector3.Lerp(underCard, underKb, fe), Quaternion.Slerp(_panelT.rotation, _kbT.rotation, fe));
+            }
 
             // caret blink
             if (_focus != Field.None)
@@ -1145,6 +1414,8 @@ namespace ChemicalSafety.Presentable
             _langEn.SetColor(Loc.IsBangla ? new Color(0.55f, 0.65f, 0.75f) : Color.white);
 
             ProbeToggleTouch();
+            if (KeyboardDraggable)
+                UpdateKeyboardDrag(fe);
 
             // START breathes
             var pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 2.2f);

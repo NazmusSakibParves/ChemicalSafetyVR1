@@ -264,7 +264,7 @@ namespace ChemicalSafety.Presentable
             }
         }
 
-        private static bool TriggerDown()
+        internal static bool TriggerDown()
         {
             var device = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
             if (device.isValid && device.TryGetFeatureValue(CommonUsages.triggerButton, out var pressed))
@@ -272,7 +272,7 @@ namespace ChemicalSafety.Presentable
             return false;
         }
 
-        private static Transform FindController()
+        internal static Transform FindController()
         {
             var cam = Camera.main;
             if (cam == null)
