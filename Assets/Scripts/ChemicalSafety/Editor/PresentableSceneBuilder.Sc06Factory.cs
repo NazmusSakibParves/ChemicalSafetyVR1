@@ -19,6 +19,41 @@ namespace ChemicalSafety.Editor
     {
         private const bool Sc06UseFactory = true;
 
+        // Client 2026-11-30: Scenarios 6 and 8 no longer glide the learner to the fume hood; the hood is brought about 1.5 m closer to the table while they
+        // play (HoodSlide, applied / restored by the director; Scenarios 9, 10, 13-18 share the room and keep the hood where it was). false = the old glide.
+        private static readonly bool Sc0608StayAtTable = true;
+
+        // the hood and everything that works inside it (direct children of the room); the wall-fixed fan, switches, sign and poster stay
+        private static readonly string[] Sc0608HoodPartPrefixes =
+        {
+            "FumeHood", "Sash", "HoodPlate", "HoodTube", "HoodBackTint", "HoodLight", "HoodDuct", "SillVent", "BaffleSlot", "JarSlot", "WaterSlot", "AcidSlot"
+        };
+
+        private static void Sc06AddHoodSlide(Transform room, Sc06Refs refs)
+        {
+            if (!Sc0608StayAtTable || refs.lab == null)
+                return;
+            var parts = new List<Transform>();
+            foreach (Transform child in room)
+                foreach (var p in Sc0608HoodPartPrefixes)
+                    if (child.name.StartsWith(p))
+                    {
+                        parts.Add(child);
+                        break;
+                    }
+
+            var slide = refs.lab.gameObject.AddComponent<HoodSlide>();
+            var so = new SerializedObject(slide);
+            var prop = so.FindProperty("parts");
+            prop.arraySize = parts.Count;
+            for (var i = 0; i < parts.Count; i++)
+                prop.GetArrayElementAtIndex(i).objectReferenceValue = parts[i];
+            so.FindProperty("lab").objectReferenceValue = refs.lab;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            refs.hoodSlide = slide;
+            Debug.Log("[SC06] hood slide: " + parts.Count + " parts move " + so.FindProperty("forward").floatValue.ToString("0.0") + " m toward the table while Scenarios 6 / 8 play");
+        }
+
         // pieces of the old lab that stay (the hood and its sash, the switches and their lamps, the hood light, the logic hosts, the SDS)
         private static readonly string[] Sc06KeepPrefixes =
         {
@@ -492,6 +527,7 @@ namespace ChemicalSafety.Editor
 
             // ---- the cardboard box, the three containers on the table (Jar1.glb parts) and the acid can
             Sc06BuildTableItems(room, refs, art, tableX, tableZ, T, hoodCentreX, surfaceY, sashZ, interiorBack);
+            Sc06AddHoodSlide(room, refs);
 
             // the table top: scratches, oil smears and water marks so it does not look brand new
             var scuffMat = MatAlpha("Sc06TableScuff", EnvTex("STAIN_Oil"), new Color(0.05f, 0.05f, 0.05f, 0.30f), false);

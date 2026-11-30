@@ -359,9 +359,13 @@ namespace ChemicalSafety.Presentable
                     yield return Shot("65b_sc06_pour_tilt");
                     Say("SC06 auto: jar level while pouring acid = " + auto.Level.ToString("0.00"));
                     var hz = Camera.main.transform.position.z;
-                    Say("SC06 pour view: head z = " + hz.ToString("0.00") + " (expected well behind the table, in front of the hood, z < 0)");
-                    if (hz >= 0f)
-                        Debug.LogError("[SMOKE] SC06: the learner was not guided in front of the fume hood for the pour");
+                    // client 2026-11-30: no glide to the hood any more (sc06MoveToHood = false): the learner stays at the start spot and the hood comes to the table
+                    var glide6 = Get<bool>(_director, "sc06MoveToHood");
+                    Say("SC06 pour view: head z = " + hz.ToString("0.00") + (glide6 ? " (expected well behind the table, in front of the hood, z < 0)"
+                        : " (expected: no glide, the learner stays at the start spot, z about 3.0)"));
+                    if (glide6 ? hz >= 0f : hz < 2f)
+                        Debug.LogError(glide6 ? "[SMOKE] SC06: the learner was not guided in front of the fume hood for the pour"
+                            : "[SMOKE] SC06: the learner was moved although the glide is off");
                 }
 
                 yield return null;

@@ -26,6 +26,7 @@ namespace ChemicalSafety.Editor
             public Transform panelStand;
             public Transform benchStand;
             public Sc06Lab lab;
+            public HoodSlide hoodSlide; // Scenarios 6 / 8: the hood comes closer to the table while they play (Sc0608StayAtTable)
             public Sc06Jug jug;
             public Sc06Pour pour;
             public Sc06Gate gate;

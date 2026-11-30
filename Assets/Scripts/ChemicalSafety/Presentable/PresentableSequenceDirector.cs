@@ -1812,6 +1812,8 @@ namespace ChemicalSafety.Presentable
         [Tooltip("On = after the containers stand in the hood the learner is carried by a slow glide in front of the fume hood for the pour, and back to the table afterwards (as in Scenario 8). Off = stays at the start spot.")]
         [SerializeField] private bool sc06MoveToHood = true;
         [SerializeField] private float sc06GlideSeconds = 4.5f;
+        [Tooltip("Scenarios 6 and 8 (no glide): brings the fume hood closer to the table while they play; set by the scene builder (Sc0608StayAtTable), null = the hood stays.")]
+        [SerializeField] private HoodSlide hoodSlide;
         // true = fume hood and exhaust fan switch on together and the fan voice is not played; false = the earlier two steps (Scenario 8 is separate)
         public const bool Sc06FanWithHood = true;
 
@@ -1820,6 +1822,8 @@ namespace ChemicalSafety.Presentable
         private IEnumerator RunSc06RayFlow()
         {
             var again = true;
+            if (hoodSlide != null)
+                hoodSlide.Apply(); // the hood comes closer to the table (no glide); restored below, before the question
             while (again)
             {
                 Stage("sc06Auto");
@@ -1912,6 +1916,8 @@ namespace ChemicalSafety.Presentable
                 again = choice == 1;
             }
 
+            if (hoodSlide != null)
+                hoodSlide.Restore(); // the room is shared with Scenarios 8 / 9 / 10 / 13-18: the hood goes back where it was
             Stage("sc06Question");
             Sc04PopupPose(-0.95f, 0.25f, 1.6f, out var mcqPos, out var mcqRot);
             mcqSc06.SetWorldScale(Sc04QuestionScale); // client 2026-11-19: the same text size as Scenarios 3-5
@@ -2408,6 +2414,8 @@ namespace ChemicalSafety.Presentable
         private IEnumerator RunSc08RayFlow()
         {
             var again = true;
+            if (hoodSlide != null)
+                hoodSlide.Apply(); // same as Scenario 6: the hood comes closer to the table, restored before the question
             while (again)
             {
                 Stage("sc08Auto");
@@ -2520,6 +2528,8 @@ namespace ChemicalSafety.Presentable
                 again = choice == 1;
             }
 
+            if (hoodSlide != null)
+                hoodSlide.Restore();
             Stage("sc08Question");
             Sc04PopupPose(-0.95f, 0.25f, 1.6f, out var mcqPos, out var mcqRot);
             mcqSc08.SetWorldScale(Sc04QuestionScale); // client 2026-11-19: the same text size as Scenarios 1-7

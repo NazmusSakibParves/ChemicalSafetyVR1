@@ -328,6 +328,14 @@ namespace ChemicalSafety.Editor
             so.FindProperty("sc06Pour").objectReferenceValue = sc6.pour;
             so.FindProperty("sc06Gate").objectReferenceValue = sc6.gate;
             so.FindProperty("lab").objectReferenceValue = sc6.lab;
+            if (Sc0608StayAtTable && sc6.hoodSlide != null)
+            {
+                // no glide to the fume hood (it frightened users); the hood comes to the table instead (HoodSlide)
+                so.FindProperty("hoodSlide").objectReferenceValue = sc6.hoodSlide;
+                so.FindProperty("sc06MoveToHood").boolValue = false;
+                so.FindProperty("sc08MoveToHood").boolValue = false;
+            }
+
             so.FindProperty("sc06Jug").objectReferenceValue = sc6.jug;
             so.FindProperty("mcqSc06").objectReferenceValue = mcq6;
             so.FindProperty("sc06Ambience").objectReferenceValue = sc6.ambience;

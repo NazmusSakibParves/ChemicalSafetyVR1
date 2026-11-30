@@ -383,6 +383,21 @@ namespace ChemicalSafety.Presentable
             _flashing = false;
         }
 
+        /// <summary>
+        /// The hood was moved by <paramref name="d"/> (<see cref="HoodSlide"/>: Scenarios 6 / 8 bring it closer to the table). The hood parts themselves
+        /// are moved by the caller; this updates what the lab keeps in world space: the interior box, the closed sash position and the air streaks
+        /// that were built from that box. Safe before Start (the streaks do not exist yet and are then built from the shifted box).
+        /// </summary>
+        public void ShiftHood(Vector3 d)
+        {
+            hoodBounds.center += d;
+            _sashClosed += d;
+            if (_airInside != null)
+                _airInside.transform.position += d;
+            if (_airFront != null)
+                _airFront.transform.position += d;
+        }
+
         // ------------------------------------------------------------------ particles
 
         private static ParticleSystem NewPs(Transform parent, string name, Vector3 worldPos)

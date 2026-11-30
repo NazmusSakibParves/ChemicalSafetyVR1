@@ -339,6 +339,12 @@ namespace ChemicalSafety.Presentable
             _panel.gameObject.SetActive(false);
         }
 
+        // true = the PPE check-box card opens in front of the learner at eye level (about 1.5 m away, 0.14 m above the eyes); false = beside the board
+        private static readonly bool PanelAtEye = true;
+        private const float PanelDistance = 1.5f;
+        private const float PanelRise = 0.14f;
+        private const float PanelEyeScale = 1.55f; // 0.47 x 0.38 m x 1.55 = about 0.73 x 0.59 m, about 27 degrees wide at 1.5 m
+
         private void ShowPanel()
         {
             if (_panel == null)
@@ -347,7 +353,16 @@ namespace ChemicalSafety.Presentable
             var fwd = cam != null ? Flat(cam.forward) : Vector3.forward;
             var right = Vector3.Cross(Vector3.up, fwd);
             var head = cam != null ? cam.position : Vector3.zero;
-            if (panelAnchor != null)
+            if (panelAnchor != null && PanelAtEye)
+            {
+                // client 2026-11-30: the card opens in the MIDDLE at eye level, a little higher (it sat on the left, under the left control bar, where
+                // the learner could not read it); head-relative, so sitting and standing see it the same; turned toward the head, never lean
+                var centre = head + fwd * PanelDistance + Vector3.up * PanelRise;
+                _panel.position = centre;
+                _panel.rotation = Quaternion.LookRotation(fwd, Vector3.up);
+                _panel.localScale = Vector3.one * (_panelBaseScale * PanelEyeScale);
+            }
+            else if (panelAnchor != null)
             {
                 // ray flow: a big card beside the board, turned toward the head
                 var toward = Flat(panelAnchor.position - head);
