@@ -154,6 +154,7 @@ namespace ChemicalSafety.Editor
                     r.enabled = false;
 
             Sc20Recolour(film);
+            Sc20ClothesNonMetal(film);
 
             // the shower (with its pull handle and eye-wash bowl) stands clear of the hall wall: the film shower scene is shifted by ShowerShift (Sc20Cinematic)
             foreach (var t in film.GetComponentsInChildren<Transform>(true))
@@ -210,10 +211,10 @@ namespace ChemicalSafety.Editor
             }
 
             // the man who stands under the shower after the swap (second rig) gets the wet look as well
-            var second = FindT("rig.001");
+            var second = FindT("rig.003");
             if (second != null)
                 foreach (var sk in second.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                    if (!sk.name.StartsWith("cs_") && sk.name != "Object_3.001")
+                    if (sk.name == "Object_2.002")
                         wetList.Add(sk); // the shirtless man: wet trousers only, his skin and face keep their own colour
 
             // ---- the cinematic (player of the film)
@@ -601,6 +602,78 @@ namespace ChemicalSafety.Editor
             m.SetTextureScale("_BaseMap", new Vector2(1.2f, 1.2f));
             EditorUtility.SetDirty(m);
             return m;
+        }
+
+        /// <summary>The animator's cloth materials say metallic 1 / roughness 1 (exporter default when there is no metal picture): the cap, the overall, the coat
+        /// then take their colour from the room's reflections and turned black or chalk-white in the shower. Characters get their own non-metal copies
+        /// (small .mat assets), the picture and colour stay the animator's.</summary>
+        private static void Sc20ClothesNonMetal(GameObject film)
+        {
+            var map = new Dictionary<Material, Material>();
+            foreach (var r in film.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (r.name.StartsWith("cs_"))
+                    continue;
+                var ms = r.sharedMaterials;
+                var changed = false;
+                for (var i = 0; i < ms.Length; i++)
+                {
+                    var m = ms[i];
+                    if (m == null || !m.HasProperty("metallicFactor"))
+                        continue;
+                    if (!map.TryGetValue(m, out var c))
+                    {
+                        var safe = m.name.Replace(" ", "_").Replace("#", "").Replace(".", "_");
+                        var path = GenDir + "/M_Sc20Cloth_" + safe + ".mat";
+                        AssetDatabase.DeleteAsset(path);
+                        c = new Material(m);
+                        c.name = "M_Sc20Cloth_" + safe;
+                        c.SetFloat("metallicFactor", 0f);
+                        c.SetFloat("roughnessFactor", 0.85f);
+                        // client 2026-12-01: the coat a little whiter, with a cool blue touch (the animator's picture is a flat grey); the coat man's skin a touch
+                        // lighter (the hall is dim and his face looked darker than in the video). Factors above 1 brighten the picture.
+                        // client 2026-12-01: the worker's overall / sleeves are deep dark navy in the video; in the dim hall they showed pale patches
+                        if (m.name == "Material #414" && c.HasProperty("baseColorFactor"))
+                        {
+                            c.SetColor("baseColorFactor", new Color(0.72f, 0.72f, 0.74f, 1f));
+                            c.SetFloat("roughnessFactor", 1f);
+                        }
+                        else if (m.name == "0003 Shirt_d" && c.HasProperty("baseColorFactor"))
+                            c.SetColor("baseColorFactor", new Color(1.45f, 1.52f, 1.72f, 1f));
+                        else if ((m.name == "Material__172.001" || m.name == "Material__172.002") && c.HasProperty("baseColorFactor"))
+                            c.SetColor("baseColorFactor", new Color(1.22f, 1.18f, 1.12f, 1f));
+                        AssetDatabase.CreateAsset(c, path);
+                        map[m] = c;
+                    }
+
+                    ms[i] = c;
+                    changed = true;
+                }
+
+                if (changed)
+                    r.sharedMaterials = ms;
+            }
+
+            // the coat that hangs on the shower (not skinned) is the same coat: same material
+            foreach (var r in film.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var ms = r.sharedMaterials;
+                var changed = false;
+                for (var i = 0; i < ms.Length; i++)
+                    if (ms[i] != null && ms[i].name == "0003 Shirt_d")
+                    {
+                        foreach (var kv in map)
+                            if (kv.Key.name == "0003 Shirt_d")
+                            {
+                                ms[i] = kv.Value;
+                                changed = true;
+                                break;
+                            }
+                    }
+
+                if (changed)
+                    r.sharedMaterials = ms;
+            }
         }
 
         /// <summary>Workflow colours (Scene flow.jpg): orange overall and hi-vis vest, light hard hat, yellow shower with a green sign. Materials are swapped by name.</summary>
