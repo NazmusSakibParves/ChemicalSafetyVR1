@@ -224,7 +224,46 @@ namespace ChemicalSafety.Presentable
             }
 
             glove.SetPositionAndRotation(dest, destRot);
+            ShowFill(dest);
         }
+
+        // ------------------------------------------------------------------ held-glove fill light
+        // The table is lit by the window spots and the ceiling panels, so a glove lifted to the hand point leaves that light and its colour looked
+        // darker (the white cotton glove turned grey). ONE small point light, created once, no shadows, is on only while a glove is held and sits a
+        // little in front of it, so the held glove keeps the colour it has on the table. Nothing is created per frame, nothing is left behind.
+        private const bool HeldFillLight = true;
+        private Light _fill;
+
+        private void ShowFill(Vector3 gloveAt)
+        {
+            if (!HeldFillLight)
+                return;
+            if (_fill == null)
+            {
+                var go = new GameObject("HeldGloveFill");
+                go.transform.SetParent(transform, false);
+                _fill = go.AddComponent<Light>();
+                _fill.type = LightType.Point;
+                _fill.color = new Color(1f, 0.98f, 0.95f);
+                _fill.range = 1.6f;
+                _fill.intensity = 0.2f; // 2.4 and 0.4 washed the white glove out, no light made it grey; 0.2 = white with a clearly visible weave, blue stays blue
+                _fill.shadows = LightShadows.None;
+            }
+
+            var cam = Camera.main != null ? Camera.main.transform.position : gloveAt + Vector3.forward;
+            var toCam = cam - gloveAt;
+            toCam.y = 0f;
+            _fill.transform.position = gloveAt + (toCam.sqrMagnitude > 0.0001f ? toCam.normalized : Vector3.forward) * 0.55f + Vector3.up * 0.1f;
+            _fill.enabled = true;
+        }
+
+        private void HideFill()
+        {
+            if (_fill != null)
+                _fill.enabled = false;
+        }
+
+        private void OnDisable() => HideFill();
 
         public void CloseCard()
         {
@@ -257,6 +296,7 @@ namespace ChemicalSafety.Presentable
 
         private IEnumerator PutBackMotion(int index)
         {
+            HideFill();
             var glove = gloves[index];
             var from = glove.position;
             var fromRot = glove.rotation;
@@ -294,6 +334,7 @@ namespace ChemicalSafety.Presentable
             _on = false;
             _held = -1;
             _busy = false;
+            HideFill();
             HideCard();
             DisarmArrows();
             SetPokes(false);

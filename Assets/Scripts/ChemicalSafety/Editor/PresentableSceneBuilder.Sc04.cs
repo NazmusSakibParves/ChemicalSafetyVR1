@@ -966,6 +966,22 @@ namespace ChemicalSafety.Editor
         // Distance from the middle of the gloves to the learner's start spot (Scenario 4 on the ray, fixed bench).
         private const float Sc04StandDistance = 1.15f;
 
+        // Moves a whole glove pair: its handle and its pieces. A piece that is a child of another piece of the same pair travels with it, so only the
+        // root pieces are moved (moving the child too would shift it twice).
+        private static void Sc04MoveGroup(Transform group, Vector3 delta)
+        {
+            var follow = group.GetComponent<GloveParts>();
+            if (follow != null && follow.Parts != null)
+            {
+                var list = new System.Collections.Generic.List<Transform>(follow.Parts);
+                foreach (var part in follow.Parts)
+                    if (part != null && !list.Contains(part.parent))
+                        part.position += delta;
+            }
+
+            group.position += delta;
+        }
+
         private static Transform[] SplitGloves(GameObject model, Transform room, float restY)
         {
             var rends = model.GetComponentsInChildren<Renderer>();
@@ -1025,6 +1041,22 @@ namespace ChemicalSafety.Editor
             GroundGloves(groups, restY, room);
             KeepGlovesOnCloth(groups, restY, room);
             Sc04RaiseSecondPiece(groups[2]);
+            // The model's own layout is kept exactly (the gloves lie where the artist put them, and every grounding / lifting fix above is tied to it):
+            // from +X to -X = black plastic, blue, knit. The glove cards, voices and the question name them cotton, nitrile, neoprene, so with the
+            // artist's materials the glove INDEX is reversed: index 0 (cotton) = the knit, 1 (nitrile) = the blue, 2 (neoprene) = the black plastic.
+            if (Sc04ArtistGlove)
+            {
+                System.Array.Reverse(groups);
+                // The inspection starts at the LEFT of the learner's view (+X side): white cotton (index 0) on the left, blue in the middle, black on the
+                // right. The artist's file has them the other way round, so the knit pair and the black pair swap places (x only).
+                if (groups[0] != null && groups[2] != null)
+                {
+                    var d = new Vector3(groups[2].position.x - groups[0].position.x, 0f, 0f);
+                    Sc04MoveGroup(groups[0], d);
+                    Sc04MoveGroup(groups[2], -d);
+                }
+            }
+
             return groups;
         }
 
@@ -1166,8 +1198,15 @@ namespace ChemicalSafety.Editor
         }
 
         // Viewer's left to right: white cotton, blue nitrile, large black neoprene.
+        // Client 2026-11-30: the three pairs keep the ARTIST'S materials and textures from gloves1.glb (knit, blue nitrile, black plastic; the glb was
+        // shrunk by Tools/prepare_sc04_gloves.py: 1024 / 512 px JPEG, opaque, no blend) instead of the flat painted colours below.
+        // false = the flat colours again (Build Presentable Scene).
+        private static readonly bool Sc04ArtistGlove = true;
+
         private static void PaintGlove(Transform[] parts, int group)
         {
+            if (Sc04ArtistGlove)
+                return;
             var mats = Sc04UseFactory
                 ? new[]
                 {
