@@ -53,6 +53,12 @@ namespace ChemicalSafety.Editor
             }
         }
 
+        // Client 2026-12-01: Scenario 10 plays on the controller ray in the Scenario 6 room (Sc10UseFactory); the old finger-touch lab is not built any more
+        // (empty Environment_SC10 shell, the director only needs it to exist). true + Build Presentable Scene brings the finger-touch Scenario 10 back.
+        private const bool Sc10KeepFingerLab = false;
+
+        private static bool Sc10BuildsFingerLab => Sc10KeepFingerLab || !Sc10UseFactory;
+
         private static Sc10Refs BuildSc10Room(Transform env, PresentableArt art)
         {
             const float ox = Sc10Ox;
@@ -62,6 +68,8 @@ namespace ChemicalSafety.Editor
             var solidLayer = SolidLayer;
             ConfigureSc06Textures();
             Sc10FixTextures();
+            if (!Sc10BuildsFingerLab)
+                return refs; // empty shell: no old lab, no props, no logic (all refs stay null)
 
             var mood = env.gameObject.AddComponent<ChemicalSafety.Presentable.Sc03Mood>();
             var mso = new SerializedObject(mood);

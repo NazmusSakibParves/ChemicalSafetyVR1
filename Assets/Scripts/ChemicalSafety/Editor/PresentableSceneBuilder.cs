@@ -102,14 +102,16 @@ namespace ChemicalSafety.Editor
             env7.gameObject.SetActive(false);
             var env8 = new GameObject("Environment_SC08").transform;
             var sc8 = BuildSc08Room(env8, art);
-            Sc08BakeProbe(env, env8);
+            if (Sc08BuildsFingerLab)
+                Sc08BakeProbe(env, env8);
             env8.gameObject.SetActive(false);
             var env9 = new GameObject("Environment_SC09").transform;
             var sc9 = BuildSc09Room(env9, art);
             env9.gameObject.SetActive(false);
             var env10 = new GameObject("Environment_SC10").transform;
             var sc10 = BuildSc10Room(env10, art);
-            Sc10BakeProbe(env, env10);
+            if (Sc10BuildsFingerLab)
+                Sc10BakeProbe(env, env10);
             env10.gameObject.SetActive(false);
             var env11 = new GameObject("Environment_SC11").transform;
             var sc11 = BuildSc11Room(env11, art);
@@ -393,7 +395,8 @@ namespace ChemicalSafety.Editor
             so.FindProperty("sc08Gate").objectReferenceValue = sc8.gate;
             so.FindProperty("sc08Ambience").objectReferenceValue = sc8.ambience;
             so.FindProperty("mcqSc08").objectReferenceValue = mcq8;
-            SetRef(sc8.ambience, "voice", voice);
+            if (sc8.ambience != null)
+                SetRef(sc8.ambience, "voice", voice);
             so.FindProperty("envSc09").objectReferenceValue = env9.gameObject;
             so.FindProperty("spawnSc09").objectReferenceValue = sc9.spawn;
             so.FindProperty("sc09BenchStand").objectReferenceValue = sc9.benchStand;
@@ -467,7 +470,8 @@ namespace ChemicalSafety.Editor
             so.FindProperty("sc22Gate").objectReferenceValue = sc22.gate;
             so.FindProperty("mcqSc22").objectReferenceValue = mcq22;
             so.FindProperty("sc22Caution").objectReferenceValue = sc22.caution;
-            SetRef(sc10.ambience, "voice", voice);
+            if (sc10.ambience != null)
+                SetRef(sc10.ambience, "voice", voice);
             SetRef(sc6.ambience, "voice", voice);
             so.FindProperty("chart").objectReferenceValue = chart;
             so.FindProperty("inspect").objectReferenceValue = inspect;

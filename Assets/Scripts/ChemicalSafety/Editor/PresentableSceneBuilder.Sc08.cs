@@ -73,6 +73,13 @@ namespace ChemicalSafety.Editor
             return pt;
         }
 
+        // Client 2026-12-01: Scenario 8 plays on the controller ray in the Scenario 6 room (Sc08UseFactory); the old finger-touch lab sat in the scene
+        // switched off and was only loaded into memory. false = it is not built (Environment_SC08 stays as an empty shell so the director still finds the
+        // scenario; the SDS sheet is the director's own). true + Build Presentable Scene brings the finger-touch Scenario 8 back.
+        private const bool Sc08KeepFingerLab = false;
+
+        private static bool Sc08BuildsFingerLab => Sc08KeepFingerLab || !Sc08UseFactory;
+
         private static Sc08Refs BuildSc08Room(Transform env, PresentableArt art)
         {
             const float ox = Sc08Ox;
@@ -81,6 +88,8 @@ namespace ChemicalSafety.Editor
             room.SetParent(env, false);
             var solidLayer = SolidLayer;
             ConfigureSc06Textures();
+            if (!Sc08BuildsFingerLab)
+                return refs; // empty shell: no old lab, no props, no logic (all refs stay null)
 
             var mood = env.gameObject.AddComponent<ChemicalSafety.Presentable.Sc03Mood>();
             var mso = new SerializedObject(mood);
