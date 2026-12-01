@@ -352,10 +352,10 @@ def bin_label():
     center_text(d, w // 2, 72, "HAZARDOUS", f, (255, 255, 255, 255), spacing=2)
     f = fit_font(d, "WASTE", w - 80, 92, black=True, spacing=8)
     center_text(d, w // 2, 148, "WASTE", f, (255, 255, 255, 255), spacing=8)
-    im.alpha_composite(biohazard(280), (w // 2 - 140, 215))
+    # client 2026-12-01: no biohazard symbol on the bin label; GLASS/DEBRIS is larger and sits in the middle of the cream area
     d = ImageDraw.Draw(im)
-    f = fit_font(d, "GLASS/DEBRIS", w - 70, 64, black=True, spacing=2)
-    center_text(d, w // 2, 548, "GLASS/DEBRIS", f, k, spacing=2)
+    f = fit_font(d, "GLASS/DEBRIS", w - 50, 96, black=True, spacing=2)
+    center_text(d, w // 2, 405, "GLASS/DEBRIS", f, k, spacing=2)
     d.line((60, 600, w - 60, 600), fill=red, width=5)
     save(im.convert("RGB"), "Label_Sc10BinLabel.png")
 
