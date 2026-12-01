@@ -155,6 +155,43 @@ namespace ChemicalSafety.Presentable
             public bool isLetter;
             public bool isDigit;
             public Image image;
+            public Image hl;     // ray layout: bright overlay shown while the ray points at the key / for a moment after it is pressed
+            public bool hover;
+            public float flash;
+        }
+
+        // Ray layout: what the controller ray points at on the login screen (client 2026-12-01: the dot was painted over by the key pictures and
+        // the 1.04 hover scale cannot be seen, so the learner could not tell which key the ray was on).
+        private static readonly Color KeyHoverColor = new Color(0.55f, 0.95f, 1f, 0.55f);
+        private static readonly Color KeyPressColor = new Color(1f, 1f, 1f, 0.95f);
+        private static readonly Color KeyOffTint = new Color(1f, 1f, 1f, 0.45f);
+        private const float RayDotPx = 0.0007f, RayDotSize = 56f;
+        private Transform _dotT;
+        private CanvasGroup _panelGroup;
+        private static Sprite _ringSprite;
+
+        private static Sprite RingSprite()
+        {
+            if (_ringSprite != null)
+                return _ringSprite;
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[n * n];
+            for (var y = 0; y < n; y++)
+            {
+                for (var x = 0; x < n; x++)
+                {
+                    var d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n * 0.5f, n * 0.5f));
+                    var ring = Mathf.Clamp01(Mathf.Min(d - 19f, 30f - d) * 0.5f + 0.5f);   // ring, radius 19..30
+                    var core = Mathf.Clamp01((7f - d) * 0.5f + 0.5f);                       // centre dot, radius 7
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(Mathf.Max(ring, core) * 255f));
+                }
+            }
+
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            _ringSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+            return _ringSprite;
         }
 
         public bool IsDone => _done;
@@ -523,6 +560,8 @@ namespace ChemicalSafety.Presentable
             AddRow(host, ch, 3, new[] { "SHIFT", "z", "x", "c", "v", "b", "n", "m", "BACK" }, new[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 1.5f });
             AddRow(host, ch, 4, new[] { "@", ".", "_", "-", "+", "SPACE", "DONE" }, new[] { 1, 1, 1, 1, 1, 3f, 2f });
             RefreshKeys();
+            if (_rayLogin)
+                BuildRayDot();
 
             if (KeyboardDraggable)
             {
@@ -531,6 +570,93 @@ namespace ChemicalSafety.Presentable
                 _moveBarImg = PresentableUi.Img(_moveBar, null, MoveBarIdle);
                 _moveBarImg.raycastTarget = false;
                 _moveBar.SetAsFirstSibling(); // behind the keys
+            }
+        }
+
+        // Landing mark of the controller ray: its own overlay canvas ABOVE every login canvas (sorting 50, the keyboard / card are 5), so the key
+        // pictures cannot paint over it; placed every frame where the ray meets the keyboard or the card.
+        private void BuildRayDot()
+        {
+            var cv = PresentableUi.WorldCanvas("LoginRayDot", _root, new Vector2(RayDotSize, RayDotSize), RayDotPx, false, 50);
+            _dotT = cv.transform;
+            var back = PresentableUi.Centered("DotBack", _dotT, Vector2.zero, new Vector2(RayDotSize * 1.3f, RayDotSize * 1.3f));
+            var bi = PresentableUi.Img(back, RingSprite(), new Color(0f, 0f, 0f, 0.6f));
+            bi.raycastTarget = false;
+            var front = PresentableUi.Centered("DotFront", _dotT, Vector2.zero, new Vector2(RayDotSize, RayDotSize));
+            var fi = PresentableUi.Img(front, RingSprite(), new Color(0.6f, 0.97f, 1f, 1f));
+            fi.raycastTarget = false;
+            cv.gameObject.SetActive(false);
+        }
+
+        private bool RayHitPlane(Transform plane, CanvasGroup group, float halfW, float halfH, float cy, Vector3 origin, Vector3 dir, ref float bestT, ref Vector3 bestP, ref Transform bestPlane)
+        {
+            if (plane == null || group == null || group.alpha < 0.6f)
+                return false;
+            var denom = Vector3.Dot(dir, plane.forward);
+            if (denom <= 0.0001f)
+                return false;
+            var t = Vector3.Dot(plane.position - origin, plane.forward) / denom;
+            if (t <= 0.02f || t >= 8f || t >= bestT)
+                return false;
+            var p = origin + dir * t;
+            var lp = plane.InverseTransformPoint(p); // canvas px (the canvas scale is metres per px)
+            if (Mathf.Abs(lp.x) > halfW || Mathf.Abs(lp.y - cy) > halfH)
+                return false;
+            bestT = t;
+            bestP = p;
+            bestPlane = plane;
+            return true;
+        }
+
+        private void UpdateRayDot()
+        {
+            if (_dotT == null)
+                return;
+            if ((_ctrl == null || !_ctrl.gameObject.activeInHierarchy) && Time.unscaledTime >= _ctrlNext)
+            {
+                _ctrl = ControllerRayPointer.FindController();
+                _ctrlNext = Time.unscaledTime + 0.5f;
+            }
+
+            var show = false;
+            if (_ctrl != null && _ctrl.gameObject.activeInHierarchy && !_closing)
+            {
+                if (_panelGroup == null && _panelT != null)
+                    _panelGroup = _panelT.GetComponent<CanvasGroup>();
+                var origin = _ctrl.position;
+                var dir = _ctrl.forward;
+                var bestT = float.MaxValue;
+                var bestP = default(Vector3);
+                Transform bestPlane = null;
+                RayHitPlane(_kbT, _kbGroup, FrameHalfW, FrameHalfH, FrameCy, origin, dir, ref bestT, ref bestP, ref bestPlane);
+                RayHitPlane(_panelT, _panelGroup, 430f, 430f, 0f, origin, dir, ref bestT, ref bestP, ref bestPlane);
+                if (bestPlane != null)
+                {
+                    // a hair in front of the surface (toward the learner), same orientation
+                    _dotT.SetPositionAndRotation(bestP - bestPlane.forward * 0.004f, bestPlane.rotation);
+                    show = true;
+                }
+            }
+
+            if (_dotT.gameObject.activeSelf != show)
+                _dotT.gameObject.SetActive(show);
+        }
+
+        // Key feedback in the ray layout: bright while the ray is on the key, brighter for a moment after a press.
+        private void UpdateKeyFeedback()
+        {
+            for (var i = 0; i < _keys.Count; i++)
+            {
+                var k = _keys[i];
+                if (k.hl == null)
+                    continue;
+                if (k.flash > 0f)
+                    k.flash = Mathf.Max(0f, k.flash - Time.unscaledDeltaTime);
+                var on = k.flash > 0f || (k.hover && k.button.interactable);
+                if (k.hl.enabled != on)
+                    k.hl.enabled = on;
+                if (on)
+                    k.hl.color = k.flash > 0f ? KeyPressColor : KeyHoverColor;
             }
         }
 
@@ -571,7 +697,26 @@ namespace ChemicalSafety.Presentable
                 tmp.text = id == "SHIFT" ? "SHIFT" : id == "BACK" ? "DEL" : id == "SPACE" ? string.Empty : id == "DONE" ? "OK" : id;
                 if (id == "SHIFT" || id == "BACK")
                     tmp.fontSize = 24f;
-                kv.button = MakeButton(rt, () => OnKey(id));
+                kv.button = MakeButton(rt, () =>
+                {
+                    kv.flash = 0.18f;
+                    OnKey(id);
+                });
+                if (_rayLogin)
+                {
+                    // bright overlay in the key's own shape, under the letter
+                    var hlRt = PresentableUi.Rect("Hl", rt, Vector2.zero, Vector2.one);
+                    hlRt.SetAsFirstSibling();
+                    kv.hl = hlRt.gameObject.AddComponent<Image>();
+                    kv.hl.sprite = Spr(accent ? "Login_KeyAccent" : "Login_Key");
+                    kv.hl.color = KeyHoverColor;
+                    kv.hl.raycastTarget = false;
+                    kv.hl.enabled = false;
+                    var lift = rt.GetComponent<HoverLift>();
+                    if (lift != null)
+                        lift.HoverChanged += on => kv.hover = on;
+                }
+
                 _keys.Add(kv);
                 x += w + gap;
             }
@@ -1097,6 +1242,9 @@ namespace ChemicalSafety.Presentable
                     k.button.interactable = !off;
                     k.label.alpha = off ? 0.25f : 1f;
                 }
+
+                if (_rayLogin && k.image != null)
+                    k.image.color = k.button.interactable ? Color.white : KeyOffTint; // a key that does nothing also looks off (ray layout)
             }
         }
 
@@ -1395,6 +1543,12 @@ namespace ChemicalSafety.Presentable
                 var underCard = _panelT.position - _panelT.up * _logoDrop;
                 var underKb = _kbT.position - _kbT.up * _logoKbDrop;
                 _logoT.SetPositionAndRotation(Vector3.Lerp(underCard, underKb, fe), Quaternion.Slerp(_panelT.rotation, _kbT.rotation, fe));
+            }
+
+            if (_rayLogin)
+            {
+                UpdateKeyFeedback();
+                UpdateRayDot();
             }
 
             // caret blink

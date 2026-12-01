@@ -37,10 +37,21 @@ namespace ChemicalSafety.Presentable
         private const float VPad = 20f, VGap = 8f, VBottom = 18f;
         private const float VHeader = 64f; // height of the header (scenario chip + edge tab)
         private const float VRowH = 60f, VRailRow = 56f, VTabSize = 52f;
-        private const float VScale = 0.00098f; // metres per px of the vertical bar (BarScale stays for the card clearance maths)
+        // metres per px of the vertical bar (BarScale stays for the card clearance maths). Client 2026-12-01: buttons and text a little smaller, the bar
+        // slimmer (about 10 %: label about 1.57 deg at 0.9 m, bar 0.232 m wide). Old size: 0.00098f.
+        private const float VScale = 0.00088f;
         private const float VCollapseSeconds = 0.25f;
-        // left edge of the bar, head-relative: right, up (eye level), forward
-        private static readonly Vector3 VDefaultOffset = new Vector3(-0.74f, 0f, 0.9f);
+        // left edge of the bar, head-relative: right, up (eye level), forward.
+        // Client 2026-12-01 (headset): the bar was too far left on the Quest (left edge 39 deg, centre 34 deg, outside the comfortable gaze zone).
+        // Now the left edge is 28.6 deg and the right edge about 14 deg left of centre (centre about 21 deg).
+        // Height (client 2026-12-01, second headset test): y = 0 is the headset's forward axis, but the relaxed gaze rests about 10 deg below it, so the
+        // learner had to lift the eyes; y = -0.10 puts the bar centre about 6 deg below (the bar spans about +4 to -16 deg): a middle height, not all the
+        // way down (client: "not right at the bottom, around the middle"). Same place left to right. (-0.16 was too low; -0.19 sits under the question box.)
+        // Old places: (-0.74, 0, 0.9) and (-0.49, 0, 0.9).
+        private static readonly Vector3 VDefaultOffset = new Vector3(-0.49f, -0.10f, 0.9f);
+        // How far the (upright) vertical bar is turned toward the eye: 0 = flat to the view as before (a skewed rectangle at the left edge),
+        // 1 = faces the eye fully (as the first, horizontal bar did). 0.7 reads straight without looking pasted on.
+        private const float VYawToUser = 0.7f;
         private static bool _expanded = true; // survives a re-created bar (scenario jump) like _barOffset
 
         private static Vector3 _barOffset = VerticalBar ? VDefaultOffset : DefaultBarOffset; // survives a re-created bar (jump), reset by ResetBarPosition
@@ -745,7 +756,7 @@ namespace ChemicalSafety.Presentable
                 return;
             // fixed in the view: the whole offset rotates with the head, with a short smoothing so it does not jitter
             var k = _snapped ? 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime) : 1f;
-            Place(_timerRoot, _barOffset, k, _vertical); // the vertical bar stays square to the view (no skew at the left edge), the old bar faced the head
+            Place(_timerRoot, _barOffset, k, _vertical); // the vertical bar is turned VYawToUser toward the eye (flat to the view before), the old bar faced the head
             if (_toastRoot.gameObject.activeSelf)
                 Place(_toastRoot, ToastOffset, k);
             _snapped = true;
@@ -754,8 +765,9 @@ namespace ChemicalSafety.Presentable
         private void Place(Transform t, Vector3 offset, float k, bool squareToView = false)
         {
             var pos = _cam.position + _cam.rotation * offset;
-            // squareToView: same orientation as the head, so the panel is an undistorted upright rectangle in the view wherever it sits
-            var rot = squareToView ? _cam.rotation : Quaternion.LookRotation(pos - _cam.position, _cam.up);
+            // squareToView (the vertical bar): the head's orientation turned VYawToUser of the way toward the eye, upright (VYawToUser 0 = the old flat look)
+            var facing = Quaternion.LookRotation(pos - _cam.position, _cam.up);
+            var rot = squareToView ? Quaternion.Slerp(_cam.rotation, facing, VYawToUser) : facing;
             t.SetPositionAndRotation(Vector3.Lerp(t.position, pos, k), Quaternion.Slerp(t.rotation, rot, k));
         }
 

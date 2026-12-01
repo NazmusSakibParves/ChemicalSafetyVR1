@@ -991,6 +991,53 @@ namespace ChemicalSafety.Presentable
             yield return new WaitForSeconds(0.9f);
         }
 
+        // Login, ray layout: a fake controller aimed at the centre of a key. The landing mark must sit on that key, on a canvas drawn above the
+        // login canvases, and the key must light up while it is pointed at (client 2026-12-01: the ray could not be seen on the keyboard).
+        private IEnumerator LoginRayDotCheck(LoginScreen login)
+        {
+            if (!Get<bool>(login, "_rayLogin"))
+            {
+                Say("login ray dot: skipped (finger login)");
+                yield break;
+            }
+
+            var kbT = Get<Transform>(login, "_kbT");
+            var focus = typeof(LoginScreen).GetMethod("Focus", BindingFlags.NonPublic | BindingFlags.Instance);
+            var fieldType = typeof(LoginScreen).GetNestedType("Field", BindingFlags.NonPublic);
+            focus.Invoke(login, new object[] { Enum.ToObject(fieldType, 1) }); // Training ID: the digit keys work
+            yield return new WaitForSeconds(1.3f);
+            var key = FindDeep(kbT, "Key_5");
+            var fake = new GameObject("SmokeFakeController").transform;
+            var ctrlField = typeof(LoginScreen).GetField("_ctrl", BindingFlags.NonPublic | BindingFlags.Instance);
+            var nextField = typeof(LoginScreen).GetField("_ctrlNext", BindingFlags.NonPublic | BindingFlags.Instance);
+            var oldCtrl = ctrlField.GetValue(login);
+            ctrlField.SetValue(login, fake);
+            nextField.SetValue(login, Time.unscaledTime + 60f);
+            fake.position = key.position - kbT.forward * 1.0f;
+            fake.rotation = Quaternion.LookRotation(kbT.forward, Vector3.up);
+            var lift = key.GetComponent<HoverLift>();
+            lift.SetHover(true);
+            yield return null;
+            yield return null;
+            yield return null;
+            var dotT = Get<Transform>(login, "_dotT");
+            var dotOn = dotT != null && dotT.gameObject.activeSelf;
+            var dist = dotOn ? Vector3.Distance(dotT.position, key.position) : -1f;
+            var kbCanvas = kbT.GetComponent<Canvas>();
+            var dotCanvas = dotT != null ? dotT.GetComponent<Canvas>() : null;
+            var hl = FindDeep(key, "Hl");
+            var hlOn = hl != null && hl.GetComponent<Image>().enabled;
+            Say("login ray dot: shown = " + dotOn + " (expected True), distance to the key centre = " + (dist * 100f).ToString("0.0") + " cm (expected <= 1.5), sorting " +
+                (dotCanvas != null ? dotCanvas.sortingOrder.ToString() : "-") + " vs keyboard " + (kbCanvas != null ? kbCanvas.sortingOrder.ToString() : "-") + " (expected higher), key lit while pointed at = " + hlOn + " (expected True)");
+            yield return Shot("00_login_raydot");
+            lift.SetHover(false);
+            ctrlField.SetValue(login, oldCtrl);
+            nextField.SetValue(login, 0f);
+            Destroy(fake.gameObject);
+            focus.Invoke(login, new object[] { Enum.ToObject(fieldType, 0) });
+            yield return new WaitForSeconds(0.9f);
+        }
+
         // Login: after typing both fields and pressing OK twice the language toggle and START must be touchable again (the finger picks the
         // nearest interactable button of any registered canvas: replicate that pick for the toggle's two halves and START).
         private IEnumerator LoginToggleCheck(LoginScreen login)
@@ -4413,6 +4460,7 @@ namespace ChemicalSafety.Presentable
                 yield return new WaitForSeconds(1.5f);
                 yield return Shot("00_login_en");
                 yield return LoginErgoCheck(login);
+                yield return LoginRayDotCheck(login);
                 yield return LoginToggleCheck(login);
                 Say("login: name with digits rejected = " + !login.SubmitForTest("Ra5im", "01712345678", ChemicalSafety.Localization.Lang.En));
                 Say("login: 10-digit phone rejected = " + !login.SubmitForTest("Rahim", "0171234567", ChemicalSafety.Localization.Lang.En));
