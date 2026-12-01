@@ -4263,6 +4263,8 @@ namespace ChemicalSafety.Presentable
                     LowerBelowBar(guarded.transform, guarded.FrameTopWorldY);
                     if (sc == 4)
                         KeepAboveBench(guarded);
+                    else if (sc == 19)
+                        KeepAboveLevel(guarded, (rig != null ? rig.position.y : 0f) + 0.30f, 0.8f); // the learner's floor (the rig stands on the platform) + 30 cm
                 }
             }
         }
@@ -4271,7 +4273,14 @@ namespace ChemicalSafety.Presentable
         // over that, so if both cannot hold the box is scaled down (only as much as needed).
         private void KeepAboveBench(PresentableMcqPanel box)
         {
-            var floorY = Sc04TableTop() + 0.16f; // the raised back lip of the bench is about 10 cm above its top and hides what is behind it
+            // the raised back lip of the bench is about 10 cm above its top and hides what is behind it
+            KeepAboveLevel(box, Sc04TableTop() + 0.16f, 0.9f);
+        }
+
+        // Client 2026-12-02 (Scenario 19, four long options): the question box must never sink into the floor for a seated or a standing learner. The same rule as the
+        // bench: the bottom edge stays above floorY; the top-bar limit wins, then the box is lifted, else scaled down about its centre (not below minScale).
+        private void KeepAboveLevel(PresentableMcqPanel box, float floorY, float minScale)
+        {
             var bottom = box.FrameBottomWorldY;
             if (bottom >= floorY)
                 return;
@@ -4291,7 +4300,7 @@ namespace ChemicalSafety.Presentable
             var height = top - bottom;
             var room = limit - floorY;
             if (height > 0.01f && room > 0.2f && room < height)
-                box.SetWorldScale(Mathf.Max(0.9f, box.WorldScale * room / height));
+                box.SetWorldScale(Mathf.Max(minScale, box.WorldScale * room / height));
             t.position += Vector3.up * (floorY - box.FrameBottomWorldY);
         }
 

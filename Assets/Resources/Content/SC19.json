@@ -77,31 +77,43 @@
       "key": "RayOptionLabels",
       "en": [
         "Arrive at the site → Inspect the tank → Enter the tank.",
+        "Obtain an entry permit → Test the atmosphere inside the tank → Wear the appropriate PPE → Set up the tripod → Assign an attendant outside the tank → Enter only after all safety requirements are met.",
+        "Wear the appropriate PPE → Obtain an entry permit → Test the atmosphere inside the tank → Set up the tripod → Assign an attendant outside the tank → Enter only after all safety requirements are met.",
         "Test the atmosphere inside the tank → Obtain an entry permit → Wear the appropriate PPE → Set up the tripod → Assign an attendant outside the tank → Enter only after all safety requirements are met."
       ],
       "bn": [
         "সাইটে আসুন → ট্যাংকটি পর্যবেক্ষণ করুন → ভেতরে প্রবেশ করুন।",
+        "প্রবেশের অনুমতিপত্র নিন → বাতাসের নিরাপত্তা পরীক্ষা করুন → উপযুক্ত PPE পরুন → ট্রাইপড স্থাপন করুন → বাইরে একজন সহকারী রাখুন → তারপর প্রবেশ করুন।",
+        "উপযুক্ত PPE পরুন → প্রবেশের অনুমতিপত্র নিন → বাতাসের নিরাপত্তা পরীক্ষা করুন → ট্রাইপড স্থাপন করুন → বাইরে একজন সহকারী রাখুন → তারপর প্রবেশ করুন।",
         "বাতাসের নিরাপত্তা পরীক্ষা করুন → প্রবেশের অনুমতিপত্র নিন → উপযুক্ত PPE পরুন → ট্রাইপড স্থাপন করুন → বাইরে একজন সহকারী রাখুন → তারপর প্রবেশ করুন।"
       ]
     },
     {
       "key": "RayOptionReasons",
       "en": [
-        "\"Empty\" tanks still contain residual vapor and low oxygen.",
+        "An \"empty\" tank can still hold toxic vapour and low oxygen. Never enter without checks.",
+        "The air must be tested BEFORE the permit is issued, so the permit rests on safe readings.",
+        "PPE is chosen once the hazard is known. Test the air first, then the permit and the PPE.",
         "Matches the confined space entry standard. Every step protects the entrant."
       ],
       "bn": [
-        "'খালি' ট্যাঙ্কেও অবশিষ্ট বাষ্প ও কম অক্সিজেন থাকে।",
-        "এটি আবদ্ধ স্থানে প্রবেশের মানদণ্ডের সাথে মিলে। প্রতিটি ধাপ প্রবেশকারীকে রক্ষা করে।"
+        "'খালি' ট্যাংকেও বিষাক্ত বাষ্প ও কম অক্সিজেন থাকতে পারে। পরীক্ষা ছাড়া ঢুকবেন না।",
+        "অনুমতিপত্রের আগে বাতাস পরীক্ষা করতে হবে, যাতে অনুমতি নিরাপদ রিডিংয়ের ওপর দাঁড়ায়।",
+        "ঝুঁকি জানার পর PPE বাছাই হয়। আগে বাতাস পরীক্ষা, তারপর অনুমতিপত্র ও PPE।",
+        "এটি বদ্ধ স্থানে প্রবেশের মানদণ্ডের সাথে মিলে। প্রতিটি ধাপ প্রবেশকারীকে রক্ষা করে।"
       ]
     },
     {
       "key": "RayOptionWrongTitle",
       "en": [
         "WRONG PROCEDURE",
+        "WRONG PROCEDURE",
+        "WRONG PROCEDURE",
         ""
       ],
       "bn": [
+        "ভুল পদ্ধতি",
+        "ভুল পদ্ধতি",
         "ভুল পদ্ধতি",
         ""
       ]

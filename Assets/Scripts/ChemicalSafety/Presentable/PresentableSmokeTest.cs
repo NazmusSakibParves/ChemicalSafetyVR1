@@ -3161,6 +3161,15 @@ namespace ChemicalSafety.Presentable
             yield return new WaitForSeconds(2.8f);
             yield return Shot("195_sc19_question");
             LayoutCheck("SC19 MCQ", mcq.transform);
+            Sc19FloorCheck(mcq);
+            for (var ri = 0; ri < mcq.RowCount; ri++)
+            {
+                var lbl = mcq.RowRoot(ri).GetComponentInChildren<ChemicalSafety.Localization.BnTmp>(true);
+                if (lbl != null && lbl.gameObject.activeInHierarchy)
+                    Say("SC19 row " + (ri + 1) + " label: font " + lbl.fontSize.ToString("0.#") + ", shrink " + lbl.LastShrink.ToString("F2") + ", image height " + lbl.LastImageHeight.ToString("F0") + " px, slot "
+                        + lbl.rectTransform.rect.width.ToString("F0") + " x " + lbl.rectTransform.rect.height.ToString("F0") + ", showing images = " + lbl.ShowingImages);
+            }
+
             var cur = mcq.Current;
             Say("SC19 question: options = " + cur.options.Length + ", correct option = [" + cur.options[cur.correctIndex].label + "], inline reveal = " + cur.inlineReveal);
             var wrong19 = true;
@@ -3183,6 +3192,38 @@ namespace ChemicalSafety.Presentable
             yield return TraceWait();
             Click(mcq.transform, "NextButton");
             yield return WaitStage("sc19Done", 20f);
+        }
+
+        // Scenario 19, four long options: the box must never sink into the floor. The director's floor rule (KeepAboveLevel) is run on the real box with its top at the eye
+        // height of a seated (1.05 m, 1.3 m) and a standing (1.6 m) learner; printed: height of the bottom edge over the floor, of the top edge over the eye, and the scale.
+        private void Sc19FloorCheck(PresentableMcqPanel mcq)
+        {
+            var rigT = Get<Transform>(_director, "rig");
+            var keep = typeof(PresentableSequenceDirector).GetMethod("KeepAboveLevel", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (rigT == null || keep == null || mcq == null)
+            {
+                Say("SC19 floor check: not available");
+                return;
+            }
+
+            var floor = rigT.position.y;
+            var t = mcq.transform;
+            var p0 = t.position;
+            var s0 = mcq.WorldScale;
+            Say("SC19 box height = " + (mcq.FrameTopWorldY - mcq.FrameBottomWorldY).ToString("F2") + " m, scale " + s0.ToString("F2"));
+            foreach (var eye in new[] { 1.05f, 1.3f, 1.6f })
+            {
+                t.position = p0;
+                mcq.SetWorldScale(s0);
+                t.position += Vector3.up * (floor + eye + 0.04f - mcq.FrameTopWorldY);
+                keep.Invoke(_director, new object[] { mcq, floor + 0.30f, 0.8f });
+                var bottom = mcq.FrameBottomWorldY - floor;
+                Say("SC19 floor check, eye " + eye.ToString("F2") + " m: bottom edge " + bottom.ToString("F2") + " m over the floor (>= 0.30 expected), top edge "
+                    + (mcq.FrameTopWorldY - floor - eye).ToString("F2") + " m over the eye, scale " + mcq.WorldScale.ToString("F2") + " -> " + (bottom >= 0.29f ? "OK" : "TOO LOW"));
+            }
+
+            t.position = p0;
+            mcq.SetWorldScale(s0);
         }
 
         // a picture through the film camera (the animator's own shot, the same view as his video) at this moment of the film
