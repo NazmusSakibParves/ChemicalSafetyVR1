@@ -951,6 +951,11 @@ namespace ChemicalSafety.Presentable
         // the height the content needs (nothing overlaps, nothing is squeezed). A picture question (Scenario 18) uses four cards.
         private RectTransform _panelRt, _stripRt;
 
+        /// <summary>An answer text taller than this (three lines or more) gets <see cref="TallRowExtraPx"/> more height; two-line answers are unchanged.</summary>
+        private const float TallRowPx = 180f;
+
+        private const float TallRowExtraPx = 22f;
+
         private static float MeasureTxt(TextMeshProUGUI t, string text, float widthPx)
         {
             if (t == null || string.IsNullOrEmpty(text))
@@ -1238,7 +1243,9 @@ namespace ChemicalSafety.Presentable
             {
                 for (var i = 0; i < count; i++)
                 {
-                    rowH[i] = Mathf.Max(80f, MeasureTxt(_optText[i], _optText[i].text, cardW * 0.94f) + 28f);
+                    var rowTxtH = MeasureTxt(_optText[i], _optText[i].text, cardW * 0.94f);
+                    // a three-line (or longer) answer needs more air above and below than a two-line one, or its first and last line touch the box edge
+                    rowH[i] = Mathf.Max(80f, rowTxtH + 28f + (rowTxtH > TallRowPx ? TallRowExtraPx : 0f));
                     rowsH += rowH[i] + (i > 0 ? 10f : 0f);
                 }
             }

@@ -23,9 +23,12 @@ namespace ChemicalSafety.Editor
                     ti.textureType = TextureImporterType.Sprite;
                     ti.spriteImportMode = SpriteImportMode.Single;
                     ti.alphaIsTransparency = true;
-                    ti.mipmapEnabled = false;
+                    // the SDS sheet is drawn smaller than its picture: without mips the small print aliases and looks blurry, so the sheets (only) get
+                    // mips + trilinear + anisotropic filtering. Same size on screen, no layout change.
+                    ti.mipmapEnabled = n.StartsWith("sds");
                     ti.maxTextureSize = 2048;
-                    ti.filterMode = FilterMode.Bilinear;
+                    ti.filterMode = n.StartsWith("sds") ? FilterMode.Trilinear : FilterMode.Bilinear;
+                    ti.anisoLevel = n.StartsWith("sds") ? 4 : ti.anisoLevel;
                     ti.textureCompression = n.StartsWith("sds") ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ; // the SDS sheets are small text pictures: no block artefacts
                     ti.spriteBorder = n == "ui_mcq_frame" ? new Vector4(90f, 85f, 90f, 145f)
                         : n == "ui_screen" ? new Vector4(70f, 70f, 70f, 70f)
