@@ -363,7 +363,7 @@
           "id": "A",
           "text": {
             "en": "In a cool, dry, well-ventilated place, above 30°C, away from heat, direct sunlight, and incompatible materials.",
-            "bn": "শীতল, শুষ্ক ও ভালো বাতাস চলাচলযুক্ত জায়গায়, ৩০°C-এর উপরে, তাপ, সরাসরি রোদ এবং ইনকম্প্যাটিবল পদার্থ থেকে দূরে।"
+            "bn": "শীতল, শুষ্ক ও নির্মল বায়ু প্রবাহ আছে এমন স্থানে, ৩০°C-এর উপরে, তাপ, সরাসরি রোদ এবং ইনকম্প্যাটিবল পদার্থ থেকে দূরে।"
           },
           "reasonWrong": {
             "en": "Storage above 30°C is hazardous: hydrogen peroxide must be kept below 30°C.",
@@ -385,11 +385,11 @@
           "id": "C",
           "text": {
             "en": "Store in a cool, dry, well-ventilated place, below 30°C, away from heat, direct sunlight, and incompatible materials.",
-            "bn": "শীতল, শুষ্ক ও ভালো বাতাস চলাচল করে এমন জায়গায়, ৩০°C-এর নিচে তাপমাত্রায়, তাপ, সরাসরি রোদ ও ইনকম্প্যাটিবল পদার্থ থেকে দূরে রাখতে হবে।"
+            "bn": "শীতল, শুষ্ক ও নির্মল বায়ু প্রবাহ আছে এমন স্থানে, ৩০°C-এর নিচে তাপমাত্রায়, তাপ, সরাসরি রোদ ও ইনকম্প্যাটিবল পদার্থ থেকে দূরে রাখতে হবে।"
           },
           "reasonRight": {
             "en": "Matches SDS Section 7: cool, dry, well-ventilated place, below 30°C, away from heat, sunlight and incompatible materials.",
-            "bn": "SDS-এর ৭ নম্বর অংশের সাথে মিলে: শীতল, শুষ্ক, ভালো বাতাস চলাচলযুক্ত স্থান, ৩০°C-এর নিচে, তাপ, রোদ ও ইনকম্প্যাটিবল পদার্থ থেকে দূরে।"
+            "bn": "SDS-এর ৭ নম্বর অংশের সাথে মিলে: শীতল, শুষ্ক ও নির্মল বায়ু প্রবাহ আছে এমন স্থানে, ৩০°C-এর নিচে, তাপ, রোদ ও ইনকম্প্যাটিবল পদার্থ থেকে দূরে।"
           }
         },
         {

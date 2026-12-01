@@ -956,6 +956,12 @@ namespace ChemicalSafety.Presentable
 
         private const float TallRowExtraPx = 22f;
 
+        /// <summary>Total extra height (above + below) of a Bangla answer row around its picture.</summary>
+        private const float BnRowPadPx = 64f;
+
+        /// <summary>Highest the question box may grow (taller content used to run out of the box).</summary>
+        private const float MaxBoxH = 1600f;
+
         private static float MeasureTxt(TextMeshProUGUI t, string text, float widthPx)
         {
             if (t == null || string.IsNullOrEmpty(text))
@@ -1245,7 +1251,10 @@ namespace ChemicalSafety.Presentable
                 {
                     var rowTxtH = MeasureTxt(_optText[i], _optText[i].text, cardW * 0.94f);
                     // a three-line (or longer) answer needs more air above and below than a two-line one, or its first and last line touch the box edge
-                    rowH[i] = Mathf.Max(80f, rowTxtH + 28f + (rowTxtH > TallRowPx ? TallRowExtraPx : 0f));
+                    // Bangla pictures: the neon edge of the answer box is about 24 px thick, so the text needs about 32 px above and below it
+                    // (the earlier 14 px let the first and last line run into the glow). English rows keep their height.
+                    var bnRow = Localization.Loc.IsBangla && _optText[i] is Localization.BnTmp && rowTxtH > 0f;
+                    rowH[i] = Mathf.Max(80f, rowTxtH + (bnRow ? BnRowPadPx : 28f + (rowTxtH > TallRowPx ? TallRowExtraPx : 0f)));
                     rowsH += rowH[i] + (i > 0 ? 10f : 0f);
                 }
             }
@@ -1272,7 +1281,7 @@ namespace ChemicalSafety.Presentable
             }
             var content = chemH + 4f + promptH + 14f + rowsH + stripH;
             // client 2026-11-20: ONE standard box size for every question (13-18): the same height, the spare room spread between the rows
-            var h = Mathf.Max(StandardBoxH, Mathf.Clamp(content + topPx + bottomPx, 600f, 1450f)) + _layoutBoost;
+            var h = Mathf.Max(StandardBoxH, Mathf.Clamp(content + topPx + bottomPx, 600f, MaxBoxH)) + _layoutBoost;
             var extra = picture ? 0f : Mathf.Clamp((h - (content + topPx + bottomPx)) / (count + 2), 0f, 70f);
             _panelRt.sizeDelta = new Vector2(0f, h);
             _panelRt.anchoredPosition = Vector2.zero;
