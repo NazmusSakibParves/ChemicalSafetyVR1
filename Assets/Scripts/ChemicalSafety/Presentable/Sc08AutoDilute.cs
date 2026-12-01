@@ -38,9 +38,9 @@ namespace ChemicalSafety.Presentable
         [SerializeField] private float liquidFullHeight = 0.2f;
         [SerializeField] private Renderer liquidRenderer;
         [SerializeField] private Renderer liquidTop;
-        [SerializeField] private Color waterColor = new Color(0.38f, 0.70f, 1.00f, 0.72f);
+        [SerializeField] private Color waterColor = new Color(0.82f, 0.91f, 0.95f, 0.38f); // client 2026-12-01: clear water (was a saturated blue 0.38 / 0.70 / 1.00)
         [SerializeField] private Color mixColor = new Color(0.80f, 0.92f, 0.74f, 0.68f);
-        [SerializeField] private Color waterStreamColor = new Color(0.62f, 0.84f, 1f, 0.78f);
+        [SerializeField] private Color waterStreamColor = new Color(0.90f, 0.96f, 1f, 0.60f);
         [SerializeField] private Color acidStreamColor = new Color(0.95f, 0.93f, 0.78f, 0.8f);
         [SerializeField] private Transform stream;
         [SerializeField] private Renderer streamRenderer;

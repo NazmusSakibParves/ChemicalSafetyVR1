@@ -239,6 +239,7 @@ namespace ChemicalSafety.Presentable
         public AudioClip voSc08CompleteEn;
         public Sprite sdsSc09;
         public Sprite holoSc09;
+        public Sprite holoSc09Bn;
         public Sprite bnSc09InstructionPanel;
         public Sprite bnSc09SpillInstruction;
         public Sprite bnSc09FlaskHint;

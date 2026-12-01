@@ -405,7 +405,8 @@ namespace ChemicalSafety.Editor
             so.FindProperty("sc09Gate").objectReferenceValue = sc9.gate;
             so.FindProperty("sc09Ambience").objectReferenceValue = sc9.ambience;
             so.FindProperty("mcqSc09").objectReferenceValue = mcq9;
-            SetRef(sc9.ambience, "voice", voice);
+            if (sc9.ambience != null)
+                SetRef(sc9.ambience, "voice", voice);
             so.FindProperty("envSc10").objectReferenceValue = env10.gameObject;
             so.FindProperty("spawnSc10").objectReferenceValue = sc10.spawn;
             so.FindProperty("sc10SpillStand").objectReferenceValue = sc10.spillStand;
@@ -790,6 +791,7 @@ namespace ChemicalSafety.Editor
             art.bnSc08MixHint = B("BN_Sc08MixHint");
             art.sdsSc09 = LoadSprite("2D/Sc09/SDS_SC09");
             art.holoSc09 = LoadSprite("2D/Sc09/Holo_EyeWash");
+            art.holoSc09Bn = LoadSprite("2D/Sc09/Holo_EyeWash_bn");
             art.bnSc09InstructionPanel = B("BN_Sc09InstructionPanel");
             art.bnSc09SpillInstruction = B("BN_Sc09SpillInstruction");
             art.bnSc09FlaskHint = B("BN_Sc09FlaskHint");

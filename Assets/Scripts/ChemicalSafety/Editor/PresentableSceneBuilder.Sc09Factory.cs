@@ -190,6 +190,7 @@ namespace ChemicalSafety.Editor
             var sso = new SerializedObject(refs.shower);
             sso.FindProperty("visor").objectReferenceValue = refs.visor;
             sso.FindProperty("holoSprite").objectReferenceValue = art.holoSc09;
+            sso.FindProperty("holoSpriteBn").objectReferenceValue = art.holoSc09Bn;
             sso.FindProperty("valveClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + "Valve.wav");
             sso.FindProperty("waterLoop").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + "Water_Loop.wav");
             sso.ApplyModifiedPropertiesWithoutUndo();

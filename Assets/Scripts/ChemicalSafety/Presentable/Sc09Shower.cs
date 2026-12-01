@@ -14,6 +14,8 @@ namespace ChemicalSafety.Presentable
     {
         [SerializeField] private Sc09Visor visor;
         [SerializeField] private Sprite holoSprite;
+        [SerializeField] private Sprite holoSpriteBn; // client 2026-12-01: the eye-wash sign in Bangla for the Bangla version (null = the English sign)
+        private UnityEngine.UI.Image _holoImg;
         [SerializeField] private AudioClip valveClip;
         [SerializeField] private AudioClip waterLoop;
         [SerializeField, Range(0f, 1f)] private float waterLevel = 0.55f;
@@ -75,7 +77,7 @@ namespace ChemicalSafety.Presentable
                 _holo = new GameObject("Sc09Holo").transform;
                 _holo.SetParent(root, false);
                 var canvas = PresentableUi.WorldCanvas("Sc09HoloCanvas", _holo, new Vector2(1100f, 420f), 0.0009f, false, 70);
-                PresentableUi.Img("HoloText", canvas.transform, Vector2.zero, Vector2.one, holoSprite, Color.white);
+                _holoImg = PresentableUi.Img("HoloText", canvas.transform, Vector2.zero, Vector2.one, holoSprite, Color.white);
                 PresentableUi.AlwaysOnTop(canvas);
                 _holo.gameObject.SetActive(false);
             }
@@ -195,6 +197,8 @@ namespace ChemicalSafety.Presentable
             _loopOn = true;
             if (_holo != null)
             {
+                if (_holoImg != null)
+                    _holoImg.sprite = ChemicalSafety.Localization.Loc.IsBangla && holoSpriteBn != null ? holoSpriteBn : holoSprite;
                 _holo.gameObject.SetActive(true);
                 var cam = Camera.main != null ? Camera.main.transform : null;
                 if (cam != null)

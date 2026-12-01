@@ -23,6 +23,11 @@ namespace ChemicalSafety.Editor
         // play (HoodSlide, applied / restored by the director; Scenarios 9, 10, 13-18 share the room and keep the hood where it was). false = the old glide.
         private static readonly bool Sc0608StayAtTable = true;
 
+        // the water in the jug (Scenarios 6, 8, 9 and the other scenarios in this room): clear, only a faint cool tint (was a saturated blue 0.30 / 0.62 / 0.98)
+        // (the jug plastic is clear too, so the water level can be seen through it: tuned on screenshots, jug 0.16 alpha, water 0.24 = see-through water
+        // with only a faint tint and a readable level line)
+        private static readonly Color Sc06WaterTint = new Color(0.70f, 0.83f, 0.90f, 0.24f);
+
         // the hood and everything that works inside it (direct children of the room); the wall-fixed fan, switches, sign and poster stay
         private static readonly string[] Sc0608HoodPartPrefixes =
         {
@@ -1062,9 +1067,10 @@ namespace ChemicalSafety.Editor
             tspot.shadows = LightShadows.None;
 
             // the jug: clear glass and WATER-coloured water (the glb's glass shader makes both dark)
-            var jugClear = Mat("Sc06FacJugPlastic", new Color(0.80f, 0.88f, 0.96f, 0.5f), 0.62f, 0f);
+            var jugClear = Mat("Sc06FacJugPlastic", new Color(0.78f, 0.87f, 0.94f, 0.42f), 0.62f, 0f); // was alpha 0.5: milky white; 0.16 / 0.26 made the handle (same submesh as the body) vanish from table distance, 0.42 keeps the handle visible and the water level readable
             MakeTransparent(jugClear);
-            var waterBlue = Mat("Sc06FacWaterPlasticLit", new Color(0.30f, 0.62f, 0.98f, 0.82f), 0.5f, 0f);
+            // client 2026-12-01: real water, not blue: almost colourless with a faint cool tint, see-through, glossy (the name is kept for the material asset)
+            var waterBlue = Mat("Sc06FacWaterPlasticLit", Sc06WaterTint, 0.85f, 0f);
             MakeTransparent(waterBlue);
             foreach (var r in water.GetComponentsInChildren<Renderer>(true))
             {

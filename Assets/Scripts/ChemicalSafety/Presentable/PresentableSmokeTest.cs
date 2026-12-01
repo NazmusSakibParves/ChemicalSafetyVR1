@@ -785,16 +785,30 @@ namespace ChemicalSafety.Presentable
             Say("SC02 marks: " + (att != null ? "score " + att.score + " / " + att.max_score + ", answers " + att.answers.Count : "NO ATTEMPT"));
         }
 
+        // Scenario 9 stages in flow order. The short flow (Sc09ShortFlow) passes some stages in under a second (sc09Spill), so a test that waits for exactly
+        // that stage after its own waits would sit out the whole timeout: a stage that is already behind the current one counts as passed.
+        private static readonly string[] Sc09StageOrder =
+        {
+            "sc09Intro", "sc09Move", "sc09Auto", "sc09Pour", "sc09Spill", "sc09Sds", "sc09Walk", "sc09Wash", "sc09WashDone", "sc09Back", "sc09Gate", "sc09Question"
+        };
+
+        private bool StagePassed(string stage)
+        {
+            var want = System.Array.IndexOf(Sc09StageOrder, stage);
+            var now = System.Array.IndexOf(Sc09StageOrder, _director.CurrentStage);
+            return want >= 0 && now > want;
+        }
+
         private IEnumerator WaitStage(string stage, float timeout = 120f)
         {
             var t = 0f;
-            while (_director.CurrentStage != stage && t < timeout)
+            while (_director.CurrentStage != stage && !StagePassed(stage) && t < timeout)
             {
                 t += Time.unscaledDeltaTime;
                 yield return null;
             }
 
-            Say("stage " + stage + (_director.CurrentStage == stage ? " reached" : " NOT reached (at " + _director.CurrentStage + ")"));
+            Say("stage " + stage + (_director.CurrentStage == stage ? " reached" : StagePassed(stage) ? " passed already (at " + _director.CurrentStage + ", short flow)" : " NOT reached (at " + _director.CurrentStage + ")"));
         }
 
         // Every visible text of a panel must stay inside the safe area of its frame (not on the border arcs) and

@@ -30,6 +30,14 @@ namespace ChemicalSafety.Editor
 
         private const float Sc09Ox = 320f;
 
+        // Client 2026-12-01: Scenario 9 plays on the controller ray in the Scenario 6 room (Sc09UseFactory); the finger-touch lab (a second copy of
+        // ChemLab02 with its own props, 176 meshes) sat in the scene switched off and was only loaded into memory. false = it is not built (Environment_SC09
+        // stays as an empty shell so the director still finds the scenario; the SDS sheet is the director's own and is not part of it). true + Build
+        // Presentable Scene brings the finger-touch Scenario 9 back (also needed when Sc09UseFactory = false or the input mode is finger touch).
+        private const bool Sc09KeepFingerLab = false;
+
+        private static bool Sc09BuildsFingerLab => Sc09KeepFingerLab || !Sc09UseFactory;
+
         private static GameObject SpawnSc09(string file, Transform parent)
         {
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>(ArtRoot + "/3D/Sc09/" + file);
@@ -51,6 +59,8 @@ namespace ChemicalSafety.Editor
             var refs = new Sc09Refs();
             var room = new GameObject("Room").transform;
             room.SetParent(env, false);
+            if (!Sc09BuildsFingerLab)
+                return refs; // empty shell: no lab copy, no props, no logic (all refs stay null)
             ConfigureSc06Textures();
 
             var mood = env.gameObject.AddComponent<ChemicalSafety.Presentable.Sc03Mood>();
