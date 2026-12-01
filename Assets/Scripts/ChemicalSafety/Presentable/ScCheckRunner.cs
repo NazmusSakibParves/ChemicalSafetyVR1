@@ -91,8 +91,42 @@ namespace ChemicalSafety.Presentable
         /// </summary>
         public const bool NewMcqUi = true;
 
+        /// <summary>
+        /// Client: as Scenarios 1-12, the picked right answer gets the green tick and the picked wrong answer the red cross (in the letter box on the
+        /// left of the row). Text, layout and marking are not touched. <c>false</c> = the earlier look (colours only).
+        /// </summary>
+        public const bool ShowTickCross = true;
+
         private Sprite _ansOff, _ansOn;
         private readonly Image[] _optLetterBox = new Image[4];
+        private readonly Image[] _optMark = new Image[4];
+
+        private void ClearMarks()
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                if (_optMark[i] != null)
+                    _optMark[i].gameObject.SetActive(false);
+                if (_optLetter[i] != null)
+                    _optLetter[i].gameObject.SetActive(true);
+            }
+        }
+
+        private IEnumerator MarkPop(RectTransform rt)
+        {
+            var t = 0f;
+            while (t < 0.4f && rt != null)
+            {
+                t += Time.unscaledDeltaTime;
+                var k = Mathf.Clamp01(t / 0.4f) - 1f;
+                const float s = 1.70158f;
+                rt.localScale = Vector3.one * (k * k * ((s + 1f) * k + s) + 1f);
+                yield return null;
+            }
+
+            if (rt != null)
+                rt.localScale = Vector3.one;
+        }
 
         /// <summary>
         /// 2026-11-14 (client): the SDS is in two places in Scenarios 13-18: the panel beside the question (as it was, opens by itself, its own
@@ -789,6 +823,8 @@ namespace ChemicalSafety.Presentable
                     _optReason[i].gameObject.SetActive(false);
             }
 
+            ClearMarks();
+
             if (NewMcqUi && _ansOff != null)
             {
                 ApplyFixedSizes();
@@ -1410,6 +1446,20 @@ namespace ChemicalSafety.Presentable
                     _optBg[i].color = new Color(0.30f, 0.5f, 0.7f, 0.16f);
             }
 
+            // tick on the right pick, cross on a wrong pick (the picture question keeps its earlier look)
+            if (ShowTickCross && allWrongRed && _optMark[row] != null && art != null && art.mcqTick != null && art.mcqCross != null)
+            {
+                var mk = _optMark[row];
+                mk.sprite = right ? art.mcqTick : art.mcqCross;
+                mk.color = Color.white;
+                mk.gameObject.SetActive(true);
+                mk.rectTransform.localScale = Vector3.one;
+                if (_optLetter[row] != null)
+                    _optLetter[row].gameObject.SetActive(false);
+                if (!_silentSelect)
+                    StartCoroutine(MarkPop(mk.rectTransform));
+            }
+
             _verdict.color = right ? Good : Bad;
             _verdict.text = right ? Str("Right") : Str("Wrong");
             _verdictBg.color = right ? new Color(0.1f, 0.45f, 0.25f, 0.45f) : new Color(0.55f, 0.12f, 0.1f, 0.45f);
@@ -1824,6 +1874,14 @@ namespace ChemicalSafety.Presentable
                 {
                     var lb = PresentableUi.Rect("LetterBox", card, new Vector2(0f, 0f), new Vector2(0.05f, 1f));
                     _optLetterBox[i] = PresentableUi.Img(lb, LoadSprite("ScCheck/ui_mcq_letter"), new Color(1f, 1f, 1f, 0.78f), false, false, true);
+                    if (ShowTickCross && art != null && art.mcqTick != null && art.mcqCross != null)
+                    {
+                        var mrt = PresentableUi.Rect("Mark", lb, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.95f));
+                        _optMark[i] = PresentableUi.Img(mrt, art.mcqTick, Color.white, false, false, true);
+                        _optMark[i].preserveAspect = true;
+                        _optMark[i].raycastTarget = false;
+                        _optMark[i].gameObject.SetActive(false);
+                    }
                 }
 
                 _optLetter[i] = T("Letter", card, new Vector2(0.07f, 0.84f), new Vector2(0.45f, 0.99f), 64f, HoloWhite, TextAlignmentOptions.MidlineLeft, true, 22f);
