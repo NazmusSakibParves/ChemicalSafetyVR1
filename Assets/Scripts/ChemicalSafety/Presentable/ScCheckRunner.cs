@@ -1883,7 +1883,9 @@ namespace ChemicalSafety.Presentable
                     _optLetterBox[i] = PresentableUi.Img(lb, LoadSprite("ScCheck/ui_mcq_letter"), new Color(1f, 1f, 1f, 0.78f), false, false, true);
                     if (ShowTickCross && art != null && art.mcqTick != null && art.mcqCross != null)
                     {
-                        var mrt = PresentableUi.Rect("Mark", lb, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.95f));
+                        // larger than the letter box (client: the learner must see it from the headset): 1.5 x its width, a little taller than the row,
+                        // growing to the left (the panel margin) so it never reaches the answer card
+                        var mrt = PresentableUi.Rect("Mark", lb, new Vector2(-0.45f, -0.10f), new Vector2(1.05f, 1.10f));
                         _optMark[i] = PresentableUi.Img(mrt, art.mcqTick, Color.white, false, false, true);
                         _optMark[i].preserveAspect = true;
                         _optMark[i].raycastTarget = false;
