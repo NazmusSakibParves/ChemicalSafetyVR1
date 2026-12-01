@@ -762,6 +762,14 @@ namespace ChemicalSafety.Presentable
             _snapped = true;
         }
 
+        /// <summary>
+        /// World height the vertical bar's lower edge must not go below (the director sets it while a seated learner stands close to a table, Scenario 9: the
+        /// head-locked bar hung behind the table top there). float.NegativeInfinity (the default) = no limit, the bar is placed as before.
+        /// </summary>
+        public static float MinBarBottomWorldY = float.NegativeInfinity;
+
+        private readonly Vector3[] _corners = new Vector3[4];
+
         private void Place(Transform t, Vector3 offset, float k, bool squareToView = false)
         {
             var pos = _cam.position + _cam.rotation * offset;
@@ -769,6 +777,13 @@ namespace ChemicalSafety.Presentable
             var facing = Quaternion.LookRotation(pos - _cam.position, _cam.up);
             var rot = squareToView ? Quaternion.Slerp(_cam.rotation, facing, VYawToUser) : facing;
             t.SetPositionAndRotation(Vector3.Lerp(t.position, pos, k), Quaternion.Slerp(t.rotation, rot, k));
+            if (squareToView && t == _timerRoot && _vCanvas != null && MinBarBottomWorldY > float.NegativeInfinity)
+            {
+                _vCanvas.GetWorldCorners(_corners); // 0 = bottom-left, 3 = bottom-right
+                var bottom = Mathf.Min(_corners[0].y, _corners[3].y);
+                if (bottom < MinBarBottomWorldY)
+                    t.position += Vector3.up * (MinBarBottomWorldY - bottom);
+            }
         }
 
         /// <summary>"Time is up" toast at the centre of the view with the voice-over; returns when it has faded out.</summary>

@@ -1496,6 +1496,20 @@ namespace ChemicalSafety.Presentable
 
         private float Sc04TableTop() => gloveBench != null ? gloveBench.TopY : 0.9f;
 
+        // Scenario 9 (shared factory table), client 2026-12-02: a SEATED learner (eye about 1.0-1.35 m) saw the gate card and the question box cut through the
+        // table and hidden behind the acid can that lies on the table (top 1.17 m, hanging over the front edge). Standing (eye 1.6 m) is fine and is never moved.
+        private const float Sc09TableTop = 0.92f;                 // as Sc09AutoSplash.tableTopY
+        private const float Sc09SeatedEyeHeight = 1.45f;          // eye height above the rig floor below which the learner counts as seated
+        private const float Sc09GateClearance = 0.35f;            // seated: gate card bottom 1.27 m = where it is when standing (clears the can seen from a low eye)
+        private const float Sc09SeatedBoxFloor = 1.22f;           // seated: question box bottom edge (above the lying can seen from a low eye)
+        private const float Sc09BarFloor = 0.96f;                 // seated: lowest the NEXT / PAUSE bar may hang (table top 0.92 m + 4 cm, the sight line from a low eye clears it)
+
+        private bool Sc09Seated()
+        {
+            var floor = rig != null ? rig.position.y : 0f;
+            return _cam != null && _cam.position.y - floor < Sc09SeatedEyeHeight;
+        }
+
         // client 2026-11-18: the Scenario 4 question text is as large as Scenario 1's (that box is scale 1 at ~1.05 m; this one is ~1.6 m away, so scale 1.52
         // gives the same apparent size; 1.85 made it about 20 % larger). The box, which grows with the text, then fits between the top bar and the bench.
         private const float Sc04QuestionScale = 1.52f;
@@ -1814,6 +1828,21 @@ namespace ChemicalSafety.Presentable
         [SerializeField] private float sc06GlideSeconds = 4.5f;
         [Tooltip("Scenarios 6 and 8 (no glide): brings the fume hood closer to the table while they play; set by the scene builder (Sc0608StayAtTable), null = the hood stays.")]
         [SerializeField] private HoodSlide hoodSlide;
+        [Tooltip("Scenarios 6 and 8 (ray, no glide): the learner starts this many metres to the right (-X) of the start spot, in line with the fume hood. " +
+                 "The hood, 1.5 m closer, hid the exhaust fan and the switch boxes from the old spot (2.0 m to the left of it); -2.0 keeps the table items (beaker, cans, jug, clear of the left bar) and the fan in one view " +
+                 "without moving the table. 0 = the old start spot. " +
+                 "Other scenarios use their own stands and are not affected.")]
+        [SerializeField] private float sc0608StartShiftX = -2.0f;
+
+        // The start spot of Scenarios 6 and 8 on the ray: the shared start spot moved in line with the hood (only when the hood slide is in use).
+        private Vector3 Sc0608StartSpot()
+        {
+            var p = spawnSc06.position;
+            if (hoodSlide != null && PresentableInput.RayActive)
+                p.x += sc0608StartShiftX;
+            return p;
+        }
+
         // true = fume hood and exhaust fan switch on together and the fan voice is not played; false = the earlier two steps (Scenario 8 is separate)
         public const bool Sc06FanWithHood = true;
 
@@ -1950,7 +1979,7 @@ namespace ChemicalSafety.Presentable
                     sc06Fan.ResetFan();
             }
 
-            PlaceRig(spawnSc06.position, spawnSc06.forward);
+            PlaceRig(Sc0608StartSpot(), spawnSc06.forward);
             sc06Ambience.Begin();
             yield return fader.FadeTo(0f, 0.9f);
 
@@ -2559,7 +2588,7 @@ namespace ChemicalSafety.Presentable
             sc08PpeRay.ResetAll();
             if (sc06Fan != null)
                 sc06Fan.ResetFan();
-            PlaceRig(spawnSc06.position, spawnSc06.forward);
+            PlaceRig(Sc0608StartSpot(), spawnSc06.forward);
             sc06Ambience.Begin();
             yield return fader.FadeTo(0f, 0.9f);
 
@@ -3053,6 +3082,9 @@ namespace ChemicalSafety.Presentable
                     var gateDrag = sc09GateRay.GetComponent<DraggablePanel>();
                     if (gateDrag != null)
                         gateDrag.SkipPushOut = true;
+                    // seated: the card hangs over the back of the table, so its bottom edge opens where it is for a standing learner (1.27 m); standing: unchanged
+                    if (Sc09Seated())
+                        gatePos.y = Mathf.Max(gatePos.y, Sc09TableTop + Sc09GateClearance + 0.18f * sc06PopupScale);
                     var toGate = Flat(gatePos - _cam.position);
                     Debug.Log("[Gate] sc09 card y=" + gatePos.y.ToString("0.00") + " eye y=" + _cam.position.y.ToString("0.00") + " offAxisDeg=" +
                               Vector3.Angle(Flat(_cam.forward), toGate).ToString("0") + " dist=" + toGate.magnitude.ToString("0.00"));
@@ -4229,6 +4261,8 @@ namespace ChemicalSafety.Presentable
 
         private void LateUpdate()
         {
+            // Scenario 9, seated learner close to the table: the head-locked bar must not hang behind the table top (NegativeInfinity = no limit, all else)
+            SessionHud.MinBarBottomWorldY = PresentableInput.ActiveScenario == 9 && PresentableInput.RayActive && Sc09Seated() ? Sc09BarFloor : float.NegativeInfinity;
             FollowEyeInstruction();
             KeepBelowTopBar();
         }
@@ -4265,6 +4299,8 @@ namespace ChemicalSafety.Presentable
                         KeepAboveBench(guarded);
                     else if (sc == 19)
                         KeepAboveLevel(guarded, (rig != null ? rig.position.y : 0f) + 0.30f, 0.8f); // the learner's floor (the rig stands on the platform) + 30 cm
+                    else if (sc == 9 && PresentableInput.RayActive)
+                        KeepAboveLevel(guarded, Sc09Seated() ? Sc09SeatedBoxFloor : Sc09TableTop - 0.01f, 1.0f); // standing: bottom is already 0.92, nothing moves
                 }
             }
         }
