@@ -49,9 +49,12 @@ namespace ChemicalSafety.Editor
             ti.spriteImportMode = SpriteImportMode.Single;
             ti.spritePixelsPerUnit = 100f;
             ti.alphaIsTransparency = true;
-            ti.mipmapEnabled = assetPath.StartsWith(AutoFolder); // text images are shown smaller than they are drawn: mips keep them clean
+            // the three login field labels (Training ID / Name / Email or phone) are drawn 155 px tall but shown about 42 px tall: without mips the
+            // thin strokes of "ট্রেনিং আইডি" break up. Only these three get mips + trilinear, as BnAuto; every other BnText picture is unchanged.
+            var loginLabel = assetPath.StartsWith(BnFolder + "LOGIN/") && assetPath.EndsWith("_label.png");
+            ti.mipmapEnabled = assetPath.StartsWith(AutoFolder) || loginLabel; // text images are shown smaller than they are drawn: mips keep them clean
             ti.wrapMode = UnityEngine.TextureWrapMode.Clamp;
-            ti.filterMode = assetPath.StartsWith(AutoFolder) ? UnityEngine.FilterMode.Trilinear : UnityEngine.FilterMode.Bilinear;
+            ti.filterMode = assetPath.StartsWith(AutoFolder) || loginLabel ? UnityEngine.FilterMode.Trilinear : UnityEngine.FilterMode.Bilinear;
             var maxSize = 2048;
             if (assetPath.StartsWith(AutoFolder) && IsFullWidth(assetPath))
                 maxSize = 4096; // client 2026-11-19: these wide Bangla rungs keep their true size (a one-line reason in the Scenario 10 box)
@@ -78,7 +81,7 @@ namespace ChemicalSafety.Editor
             var crispLogo = assetPath.EndsWith("/Login_Bmqas.png") || assetPath.EndsWith("/Login_Logos.png");
             if (isBn || crispLogo)
             {
-                ti.mipmapEnabled = false;
+                ti.mipmapEnabled = loginLabel;
                 ti.textureCompression = TextureImporterCompression.Uncompressed;
                 foreach (var platform in new[] { "DefaultTexturePlatform", "Android", "Standalone" })
                 {
